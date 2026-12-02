@@ -31,7 +31,7 @@ def control_recordly(action: str) -> dict[str, Any]:
             res = subprocess.run(
                 ["pgrep", "-x", "Recordly"],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=SUBPROCESS_TIMEOUT_SEC,
             )
@@ -49,7 +49,7 @@ def control_recordly(action: str) -> dict[str, Any]:
             res = subprocess.run(
                 ["open", "-a", str(RECORDLY_APP)],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=SUBPROCESS_TIMEOUT_SEC,
             )
@@ -66,7 +66,7 @@ def control_recordly(action: str) -> dict[str, Any]:
             res = subprocess.run(
                 ["osascript", "-e", script],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=SUBPROCESS_TIMEOUT_SEC,
             )

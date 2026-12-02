@@ -50,8 +50,9 @@ def plugin_kit_dir() -> Path:
 
 
 def _is_ephemeral_env() -> bool:
-    prefix = str(Path(sys.prefix).resolve())
-    return "archive-v" in prefix or "/.cache/uv/" in prefix or "/uv/cache/" in prefix or "builds-v" in prefix
+    prefix = Path(sys.prefix).resolve().as_posix().lower()  # as_posix: Windows cache paths use backslashes
+    markers = ("archive-v", "/.cache/uv/", "/uv/cache/", "builds-v")
+    return any(marker in prefix for marker in markers)
 
 
 def resolve_launcher(mode: str = "auto") -> dict[str, Any]:

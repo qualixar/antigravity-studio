@@ -200,7 +200,7 @@ def _render_animated_zoom_mp4(
                 str(tmp_out),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=ENCODE_TIMEOUT_SEC,
         )
@@ -338,7 +338,7 @@ def render_endcard_video(
             res = subprocess.run(
                 [hf_bin, "render", str(html_path.parent), "--output", str(out_path)],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=ENCODE_TIMEOUT_SEC,
             )

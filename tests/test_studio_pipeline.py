@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -49,6 +50,13 @@ from tests.helpers import (
 _make_rich_motion_clip, _make_solid_clip, _make_textured_png = make_rich_motion_clip, make_solid_clip, make_textured_png
 _make_wav, _populate_valid_assets, _setup_3shot_project = make_wav, populate_valid_assets, setup_3shot_project
 
+
+
+def _venv_bin(venv_dir: Path, name: str) -> Path:
+    """Console scripts live in bin/ on POSIX and Scripts/<name>.exe on Windows."""
+    if os.name == "nt":
+        return venv_dir / "Scripts" / f"{name}.exe"
+    return venv_dir / "bin" / name
 
 def test_kairo_manifest_contract_and_negative_semantic_checks() -> None:
     manifest = build_kairo_manifest()
@@ -263,7 +271,7 @@ def test_wheel_install_works_outside_repo(tmp_path: Path) -> None:
 
     venv_dir = tmp_path / "clean_venv"
     assert subprocess.run([uv, "venv", str(venv_dir)], capture_output=True, check=False).returncode == 0
-    venv_py = venv_dir / "bin" / "python"
+    venv_py = _venv_bin(venv_dir, "python")
     res_inst = subprocess.run(
         [uv, "pip", "install", "--python", str(venv_py), str(wheels[0])],
         capture_output=True,
@@ -274,7 +282,7 @@ def test_wheel_install_works_outside_repo(tmp_path: Path) -> None:
 
     # Run agstudio init + validate from /tmp (completely outside git repo!)
     ext_proj = tmp_path / "outside_proj"
-    agstudio_bin = venv_dir / "bin" / "agstudio"
+    agstudio_bin = _venv_bin(venv_dir, "agstudio")
     res_init = subprocess.run(
         [str(agstudio_bin), "init", str(ext_proj), "--json"],
         cwd=str(tmp_path),
@@ -316,7 +324,7 @@ def test_wheel_install_works_outside_repo(tmp_path: Path) -> None:
     )
     assert res_kit.returncode == 0, res_kit.stderr
     # `uvx antigravity-studio ...` needs a console script named after the package.
-    assert (venv_dir / "bin" / "antigravity-studio").is_file()
+    assert _venv_bin(venv_dir, "antigravity-studio").is_file()
 
 
 def test_gate2_rejects_cast_palette_drift_swap(tmp_path: Path) -> None:

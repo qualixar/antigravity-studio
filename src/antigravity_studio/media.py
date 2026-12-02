@@ -42,7 +42,7 @@ def _probe_with_ffmpeg(path: Path) -> dict[str, Any]:
     if not ffmpeg:
         return {"ok": False, "error": "ffmpeg not found (pip install antigravity-studio bundles one via imageio-ffmpeg)"}
     try:
-        res = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+        res = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace",
                              check=False, timeout=PROBE_TIMEOUT_SEC)
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": f"ffmpeg probe timed out after {PROBE_TIMEOUT_SEC}s on {path.name}"}
@@ -86,7 +86,7 @@ def probe_media(path: Path) -> dict[str, Any]:
         res = subprocess.run(
             [ffprobe, "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=PROBE_TIMEOUT_SEC,
         )
@@ -152,7 +152,7 @@ def extract_keyframe(video_path: Path, timestamp_sec: float, out_image: Path) ->
                 str(out_image),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=PROBE_TIMEOUT_SEC,
         )
@@ -178,7 +178,7 @@ def measure_loudness(media_path: Path) -> dict[str, Any]:
                 "-",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=ENCODE_TIMEOUT_SEC,
         )
@@ -239,7 +239,7 @@ def detect_black_and_freeze(video_path: Path) -> dict[str, Any]:
                 "-",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=ENCODE_TIMEOUT_SEC,
         )
@@ -385,7 +385,7 @@ def _master_commercial_locked(
                     "-shortest",
                     str(norm_out),
                 ]
-            res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=ENCODE_TIMEOUT_SEC)
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=ENCODE_TIMEOUT_SEC)
             if res.returncode != 0:
                 return {"ok": False, "error": f"Failed normalizing {shot['id']}: {res.stderr.strip()}"}
             concat_lines.append(f"file '{_escape_ffconcat_path(norm_out)}'")
@@ -413,7 +413,7 @@ def _master_commercial_locked(
                 str(stitched),
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=ENCODE_TIMEOUT_SEC,
         )
@@ -441,7 +441,7 @@ def _master_commercial_locked(
                 "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "256k",
                 str(premix),
             ]
-        res_pre = subprocess.run(cmd_pre, capture_output=True, text=True, check=False, timeout=ENCODE_TIMEOUT_SEC)
+        res_pre = subprocess.run(cmd_pre, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=ENCODE_TIMEOUT_SEC)
         if res_pre.returncode != 0:
             return {"ok": False, "error": f"Audio premix failed: {res_pre.stderr.strip()}"}
 
@@ -454,7 +454,7 @@ def _master_commercial_locked(
                 "-f", "null", "-",
             ],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=ENCODE_TIMEOUT_SEC,
         )
@@ -487,7 +487,7 @@ def _master_commercial_locked(
                     str(tmp_master),
                 ],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=ENCODE_TIMEOUT_SEC,
             )

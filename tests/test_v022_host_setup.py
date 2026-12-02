@@ -84,7 +84,8 @@ def test_both_sources_are_reported(fake_home: Path) -> None:
     [
         ({}, "no MCP server"),
         ({"studio": {"args": ["mcp"]}}, "no command"),
-        ({"studio": {"command": "/nonexistent/agstudio", "args": ["mcp"]}}, "does not exist"),
+        ({"studio": {"command": str(Path(__file__).parent / "no-such-dir" / "agstudio"), "args": ["mcp"]}},
+         "does not exist"),
         ({"studio": {"command": "/bin/sh", "args": ["mcp"], "disabled": True}}, "disabled"),
     ],
 )

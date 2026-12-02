@@ -107,7 +107,8 @@ def _plugin_mcp_problem(plugin_dir: Path) -> tuple[str | None, str | None]:
     command = enabled[0].get("command")
     if not isinstance(command, str) or not command.strip():
         return "the plugin's MCP server has no command", None
-    if os.path.isabs(command) and not os.access(command, os.X_OK):
+    is_path = os.sep in command or "/" in command  # a bare name like `uvx` is resolved on PATH by the host
+    if is_path and not (os.path.isfile(command) and os.access(command, os.X_OK)):
         return f"the plugin's launcher {command} does not exist or is not executable", command
     return None, command
 
@@ -208,7 +209,7 @@ def run_doctor() -> dict[str, Any]:
 
 def _complex_caption_readiness() -> dict[str, Any]:
     """Can Hindi/Indic captions be shaped correctly (Pillow raqm, possibly via the helper process)?"""
-    from antigravity_studio.captions import raqm_available, render_caption_batch
+    from antigravity_studio.captions import FRIBIDI_HINT, raqm_available, render_caption_batch
 
     if raqm_available():
         return {"ready": True, "mode": "in-process", "hint": ""}
@@ -220,4 +221,4 @@ def _complex_caption_readiness() -> dict[str, Any]:
     if res.get("ok"):
         return {"ready": True, "mode": "helper-process", "hint": ""}
     return {"ready": False, "mode": "unavailable",
-            "hint": "Hindi/Indic captions need FriBiDi: macOS `brew install fribidi`, Ubuntu `sudo apt install libfribidi0`."}
+            "hint": FRIBIDI_HINT}

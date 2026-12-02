@@ -33,7 +33,7 @@ def encode_timeout(duration_sec: float) -> int:
 def run_ffmpeg(cmd: list[str], *, timeout: int) -> tuple[bool, str]:
     """Run ffmpeg with a hard timeout; return (ok, stderr tail)."""
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
         return False, f"ffmpeg timed out after {timeout}s"
     except FileNotFoundError as exc:
@@ -57,7 +57,7 @@ def loudnorm_two_pass(
         p1 = subprocess.run(
             [ffmpeg, "-nostats", "-i", str(src), "-vn", "-af", f"{base}:print_format=json", "-f", "null", "-"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=timeout,
         )
@@ -108,7 +108,7 @@ def mean_volume_db(media: Path, *, start: float = 0.0, duration: float | None = 
         cmd += ["-t", f"{max(0.05, duration):.3f}"]
     cmd += ["-i", str(media), "-vn", "-af", "volumedetect", "-f", "null", "-"]
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=ENCODE_TIMEOUT_SEC)
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=ENCODE_TIMEOUT_SEC)
     except subprocess.TimeoutExpired:
         return None
     match = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?|-inf)\s*dB", res.stderr)
