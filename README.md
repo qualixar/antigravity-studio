@@ -19,7 +19,8 @@
 </p>
 
 <p align="center">
-  <a href="#60-second-end-to-end-demo">Demo</a> ·
+  <a href="https://qualixar.com/products/antigravity-studio">Product Page (qualixar.com)</a> ·
+  <a href="#launch-video--full-episode">Launch Video</a> ·
   <a href="#quick-start-zero-terminal-needed">Quick start</a> ·
   <a href="#director-mode-vs-autopilot-mode">Director Mode</a> ·
   <a href="#live-ecosystem-workflow">Live GIFs</a> ·
@@ -34,17 +35,24 @@
 
 ---
 
-## 60-Second End-to-End Demo
+## Launch Video & Full Episode
 
-Watch how **Qualixar Antigravity Studio** drives **NotebookLM, Pomelli, Stitch, Google Flow, Project Genie 4, Flow Music, and HyperFrames** from a single plain-English prompt inside the **Google Antigravity App**:
+Watch the **54-second end-to-end launch trailer** (with Director Mode fix, MCP + CLI architecture, and finished 60s commercial) or the **full 8m48s walkthrough on YouTube**:
 
-<p align="center">
-  <a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-demo-60s.mp4">
-    <img src="assets/demos/demo-kairo-commercial.gif" alt="60-second end-to-end demo of Qualixar Antigravity Studio" width="760">
-  </a><br>
-  <b><a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-demo-60s.mp4">▶ Watch the 60-Second End-to-End Product Demo (MP4)</a></b> ·
-  <a href="https://youtube.com/@Qualixar-AI">Watch Full Episode on YouTube (@Qualixar-AI)</a>
-</p>
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-launch-1080p60.mp4"><img src="assets/launch-demo.webp" width="420" alt="54-second Launch Video: One Brief, 7 Google AI Tools, 60 Min to 1 Commercial"></a><br>
+      <b><a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-launch-1080p60.mp4">▶ Watch 54s Product Launch Video (1080p60 MP4)</a></b><br>
+      <sub>Brief → 7 Google AI tools → Architecture → 60s Ad → Install (<a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-launch-720p.mp4">720p fast stream</a>)</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://youtu.be/DeZQVBWT-8I"><img src="assets/yt-ep1-thumb.png" width="420" alt="Full Episode 1 Walkthrough: Google Antigravity Turned One Brief Into a 60-Second Ad"></a><br>
+      <b><a href="https://youtu.be/DeZQVBWT-8I">▶ Watch Full 8m48s Walkthrough on YouTube</a></b><br>
+      <sub>Live demo, Stitch wrong-bag fix, cast lock, Genie 4, Flow Music &amp; full 60s KAIRO ad</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
