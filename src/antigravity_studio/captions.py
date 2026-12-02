@@ -24,6 +24,10 @@ _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 # Scripts that need complex text layout (reordering/conjuncts): Indic, Arabic, Hebrew, Thai, etc.
 _COMPLEX_SCRIPT = re.compile(r"[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0E7F\u1000-\u109F]")
 _FRIBIDI_DIRS = ("/opt/homebrew/lib", "/usr/local/lib", "/opt/local/lib")
+FRIBIDI_HINT = (
+    "Hindi/Indic captions need FriBiDi: macOS `brew install fribidi`; Ubuntu `sudo apt install libfribidi0`; "
+    "Windows: install MSYS2, run `pacman -S mingw-w64-ucrt-x86_64-fribidi`, and add C:\\msys64\\ucrt64\\bin to PATH."
+)
 _LATIN_FONTS = (
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Helvetica.ttc",
@@ -184,7 +188,7 @@ def render_caption_batch(items: list[dict[str, Any]]) -> dict[str, Any]:
             [sys.executable, "-m", "antigravity_studio.captions"],
             input=json.dumps({"items": items}),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
             timeout=120,
             env=_shaping_env(),
@@ -198,8 +202,7 @@ def render_caption_batch(items: list[dict[str, Any]]) -> dict[str, Any]:
         "ok": False,
         "error": (
             "Captions contain a complex script (e.g. Hindi) but no text shaper is available, so they would "
-            "render with broken glyph order. Install FriBiDi (macOS: brew install fribidi; Ubuntu: "
-            "sudo apt install libfribidi0; Windows: add fribidi.dll next to Python) and retry."
+            f"render with broken glyph order. {FRIBIDI_HINT} Then retry."
         ),
     }
 

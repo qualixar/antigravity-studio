@@ -23,7 +23,8 @@ uvx antigravity-studio doctor
 ```
 
 Expect `[OK]`. If it reports that Hindi/Indic captions need FriBiDi and the user wants Hindi captions, suggest
-`brew install fribidi` (macOS) or `sudo apt install libfribidi0` (Ubuntu) and let them run it.
+`brew install fribidi` (macOS), `sudo apt install libfribidi0` (Ubuntu), or on Windows MSYS2's
+`pacman -S mingw-w64-ucrt-x86_64-fribidi` with `C:\msys64\ucrt64\bin` on PATH, and let them run it.
 
 ## Step 3: connect it to the user's app
 
@@ -32,7 +33,7 @@ Ask which app they use, then run the matching command and read the printed instr
 | App | Command |
 |---|---|
 | Google Antigravity | `uvx antigravity-studio install-plugin --target antigravity` (then restart Antigravity) |
-| Gemini app (Mac) | `uvx antigravity-studio install-plugin --target gemini-app` (prints Name, Description, Command and the Skill to paste) |
+| Gemini app (Mac only; on Windows use Antigravity) | `uvx antigravity-studio install-plugin --target gemini-app` (prints Name, Description, Command and the Skill to paste) |
 | Claude Code | `uvx antigravity-studio install-plugin --target claude-code` (prints one `claude mcp add` command) |
 | All of them | `uvx antigravity-studio install-plugin --target all` |
 

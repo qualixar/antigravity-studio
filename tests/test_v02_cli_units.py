@@ -36,13 +36,15 @@ def test_doctor_reports_v02_readiness_fields() -> None:
 def test_toolpaths_falls_back_to_well_known_dirs(tmp_path: Path, monkeypatch) -> None:
     fake = tmp_path / "bin"
     fake.mkdir()
-    tool = fake / "agstudio-probe-tool"
+    tool = fake / ("agstudio-probe-tool.exe" if os.name == "nt" else "agstudio-probe-tool")
     tool.write_text("#!/bin/sh\n", encoding="utf-8")
     tool.chmod(0o755)
     monkeypatch.setattr(toolpaths, "_EXTRA_DIRS", (str(fake),))
     monkeypatch.delenv("AGSTUDIO_STRICT_PATH", raising=False)
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # what GUI apps hand to MCP servers
-    assert toolpaths.which("agstudio-probe-tool") == str(tool)
+    gui_path = r"C:\Windows\System32" if os.name == "nt" else "/usr/bin:/bin"
+    monkeypatch.setenv("PATH", gui_path)  # what GUI apps hand to MCP servers
+    found = toolpaths.which("agstudio-probe-tool")
+    assert found and os.path.normcase(found) == os.path.normcase(str(tool))
     assert toolpaths.which("definitely-not-a-real-binary-xyz") is None
     assert toolpaths.extra_search_dirs() == [str(fake)]
 

@@ -4,6 +4,10 @@ Antigravity Studio runs inside the Gemini app for Mac as a **Local MCP connector
 your Mac and Gemini calls its `studio_*` tools. This page covers the whole path, from install to the first
 `studio_doctor`, plus the one setting most people miss: **Task mode**.
 
+> **Windows:** the Gemini app for Windows also has Chat and Task modes, but its Task mode does not offer Local MCP
+> connectors or local folders yet (December 2026). On Windows, run the studio from Google Antigravity or Claude
+> Code ([Installation by host](installation.md)); everything else in the studio works the same.
+
 ## Chat mode and Task mode
 
 The Gemini app for Mac has a **Chat | Task** switch just below the "Ask Gemini" message box.

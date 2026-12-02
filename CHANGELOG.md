@@ -19,7 +19,14 @@ All notable changes to this project are documented here. The format follows
   cloud-only and never loads Local MCP tools. The bundled skill tells Gemini to send you to Task mode when the tools
   are missing.
 
+- **Windows.** CI now runs the full suite on Windows as well as macOS and Linux (Python 3.11 to 3.13). FFmpeg and
+  ffprobe output is decoded as UTF-8 everywhere, so a Hindi file name can no longer crash a render on a Windows
+  code page. The uvx-cache check that picks the `install-plugin` launcher now recognises Windows paths. The FriBiDi
+  hint for Hindi captions includes a Windows recipe (MSYS2), proven in CI.
+
 ### Documentation
+- A "Where it runs" table in the README and installation guide shows what works on macOS, Windows and Linux. The
+  Gemini app's Local MCP connector is Mac-only for now; on Windows the docs point to Antigravity or Claude Code.
 - New [Gemini app setup](docs/gemini-app.md) guide: Chat versus Task mode, the full connector walkthrough, upgrades
   for each launcher type, and fixes. README, SETUP.md, installation and troubleshooting pages updated to match.
 

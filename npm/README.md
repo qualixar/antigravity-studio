@@ -58,6 +58,20 @@ You need nothing pre-installed except [uv](https://docs.astral.sh/uv/getting-sta
 or `winget install astral-sh.uv`). FFmpeg comes **bundled** with the package, so there is no Homebrew step and
 nothing changes on your system.
 
+### Where it runs
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Studio engine, CLI and MCP server (22 tools, FFmpeg bundled) | Yes | Yes | Yes |
+| Google Antigravity plugin (App, IDE, CLI) | Yes | Yes | Yes |
+| Claude Code, Cursor and any other MCP client | Yes | Yes | Yes |
+| Gemini app Local MCP connector | Yes, in Task mode | Not yet: the Windows app's Task mode has no Local MCP connector (December 2026) | No desktop app |
+| Hindi and other Indic captions | `brew install fribidi` | FriBiDi from MSYS2 on PATH | `sudo apt install libfribidi0` |
+| Recordly screen-recording control | Yes | No | No |
+
+Every release is tested on macOS, Windows and Linux with Python 3.11 to 3.13. On Windows or Linux, use Google
+Antigravity or Claude Code; the studio, its tools and its gates are the same everywhere.
+
 **Not technical?** Open Google Antigravity and paste:
 
 > Set up Antigravity Studio from https://github.com/qualixar/antigravity-studio by following its SETUP.md.
@@ -72,6 +86,9 @@ Restart Antigravity, then ask: *"Run studio_doctor."* The installer writes an ab
 Antigravity App finds the server even though GUI apps start with a minimal PATH.
 
 ### Gemini app (macOS)
+
+The Gemini app for Mac can run local MCP servers. On Windows, use Antigravity or Claude Code until the Windows app
+offers Local MCP.
 
 ```bash
 uvx antigravity-studio install-plugin --target gemini-app
@@ -277,7 +294,7 @@ when present. `agstudio doctor` shows which one is active.
 Stitch MCP needs a Stitch API key; Flow, Flow Music and Genie run under your own Google plan in the browser.
 
 **Hindi captions look wrong.** Run `agstudio doctor`. Complex-script captions need FriBiDi (`brew install fribidi`
-on macOS, `sudo apt install libfribidi0` on Ubuntu). The reel engine refuses to render rather than ship broken text.
+on macOS, `sudo apt install libfribidi0` on Ubuntu, FriBiDi from MSYS2 on Windows). The reel engine refuses to render rather than ship broken text.
 
 **Can I use my own story instead of Rudra?** Yes. Edit `movie.manifest.json` (2–6 characters, up to 30 shots) and
 run `agstudio movie validate`.
