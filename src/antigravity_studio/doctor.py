@@ -18,12 +18,31 @@ from antigravity_studio.toolpaths import ffmpeg_exe, ffprobe_exe, which
 _PLUGIN_FIX = "Fix: `agstudio install-plugin --target antigravity --launcher installed`, then restart Antigravity."
 
 
-def _probe_chrome_cdp(timeout: float = 1.0) -> dict[str, Any]:
+def _safe_is_file(path: Path, blocked: list[str] | None = None) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        if blocked is not None:
+            blocked.append(str(path))
+        return False
+
+
+def _safe_exists(path: Path, blocked: list[str] | None = None) -> bool:
+    try:
+        return path.exists()
+    except OSError:
+        if blocked is not None:
+            blocked.append(str(path))
+        return False
+
+
+def _probe_chrome_cdp(timeout: float = 1.0, *, blocked: list[str] | None = None) -> dict[str, Any]:
     """Perform a live check on Chrome DevTools Protocol (HTTP /json/version or native DevToolsActivePort WS socket)."""
     active_port_file = Path.home() / "Library" / "Application Support" / "Google" / "Chrome" / "DevToolsActivePort"
     port = 9222
     ws_path: str | None = None
-    if active_port_file.is_file():
+    port_file_present = _safe_is_file(active_port_file, blocked)
+    if port_file_present:
         try:
             lines = [ln.strip() for ln in active_port_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
             if lines and lines[0].isdigit():
@@ -31,7 +50,8 @@ def _probe_chrome_cdp(timeout: float = 1.0) -> dict[str, Any]:
             if len(lines) >= 2 and lines[1].startswith("/devtools/"):
                 ws_path = lines[1]
         except OSError:
-            pass
+            if blocked is not None:
+                blocked.append(str(active_port_file))
 
     url = f"http://127.0.0.1:{port}/json/version"
     try:
@@ -65,14 +85,14 @@ def _probe_chrome_cdp(timeout: float = 1.0) -> dict[str, Any]:
         "live": False,
         "mode": "unreachable",
         "port": port,
-        "devtools_port_file_present": active_port_file.is_file(),
+        "devtools_port_file_present": port_file_present,
         "endpoint": url,
     }
 
 
-def _read_agy_mcps() -> dict[str, bool]:
+def _read_agy_mcps(blocked: list[str] | None = None) -> dict[str, bool]:
     cfg_path = Path.home() / ".gemini" / "config" / "mcp_config.json"
-    if not cfg_path.is_file():
+    if not _safe_is_file(cfg_path, blocked):
         return {}
     try:
         raw = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -91,7 +111,7 @@ def _read_agy_mcps() -> dict[str, bool]:
 def _plugin_mcp_problem(plugin_dir: Path) -> tuple[str | None, str | None]:
     """Check the native plugin's own mcp_config.json. Returns (problem, command); problem None = usable."""
     cfg_path = plugin_dir / "mcp_config.json"
-    if not cfg_path.is_file():
+    if not _safe_is_file(cfg_path):
         return f"plugin has no mcp_config.json at {cfg_path}", None
     try:
         raw = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -108,18 +128,21 @@ def _plugin_mcp_problem(plugin_dir: Path) -> tuple[str | None, str | None]:
     if not isinstance(command, str) or not command.strip():
         return "the plugin's MCP server has no command", None
     is_path = os.sep in command or "/" in command  # a bare name like `uvx` is resolved on PATH by the host
-    if is_path and not (os.path.isfile(command) and os.access(command, os.X_OK)):
-        return f"the plugin's launcher {command} does not exist or is not executable", command
+    try:
+        if is_path and not (os.path.isfile(command) and os.access(command, os.X_OK)):
+            return f"the plugin's launcher {command} does not exist or is not executable", command
+    except OSError as exc:
+        return f"cannot inspect plugin launcher {command} ({exc.__class__.__name__})", command
     return None, command
 
 
-def antigravity_studio_mcp_status() -> dict[str, Any]:
+def antigravity_studio_mcp_status(blocked: list[str] | None = None) -> dict[str, Any]:
     """Is the antigravity-studio MCP server wired into Antigravity, by the native plugin or by mcp_config.json?"""
     plugin_dir = antigravity_plugins_root() / PLUGIN_NAME
-    plugin_installed = (plugin_dir / "plugin.json").is_file()
+    plugin_installed = _safe_is_file(plugin_dir / "plugin.json", blocked)
     problem, command = _plugin_mcp_problem(plugin_dir) if plugin_installed else (None, None)
     via_plugin = plugin_installed and problem is None
-    via_config = bool(_read_agy_mcps().get(PLUGIN_NAME))
+    via_config = bool(_read_agy_mcps(blocked).get(PLUGIN_NAME))
     sources = [name for name, used in (("plugin", via_plugin), ("mcp_config", via_config)) if used]
     return {
         "configured": bool(sources),
@@ -133,6 +156,7 @@ def antigravity_studio_mcp_status() -> dict[str, Any]:
 
 def run_doctor() -> dict[str, Any]:
     """Inspect required runtime binaries, optional tools, live Chrome CDP, and Antigravity MCP config."""
+    blocked_probes: list[str] = []
     binaries = {
         "ffmpeg": ffmpeg_exe(),
         "ffprobe": ffprobe_exe(),
@@ -146,18 +170,18 @@ def run_doctor() -> dict[str, Any]:
         "hyperframes": which("hyperframes"),
     }
 
-    mcps = _read_agy_mcps()
-    studio_mcp = antigravity_studio_mcp_status()
+    mcps = _read_agy_mcps(blocked_probes)
+    studio_mcp = antigravity_studio_mcp_status(blocked_probes)
     mcp_configured = {
         key: mcps.get(key, False)
         for key in ("notebooklm", "stitch", "chrome-devtools", "superlocalmemory")
     }
     mcp_configured[PLUGIN_NAME] = studio_mcp["configured"]
 
-    cdp = _probe_chrome_cdp()
+    cdp = _probe_chrome_cdp(blocked=blocked_probes)
     plugin_installed = studio_mcp["plugin_installed"]
-    gemini_app_installed = platform.system() == "Darwin" and Path("/Applications/Gemini.app").exists()
-    recordly_installed = platform.system() == "Darwin" and Path("/Applications/Recordly.app").exists()
+    gemini_app_installed = platform.system() == "Darwin" and _safe_exists(Path("/Applications/Gemini.app"), blocked_probes)
+    recordly_installed = platform.system() == "Darwin" and _safe_exists(Path("/Applications/Recordly.app"), blocked_probes)
 
     required_ok = bool(binaries["ffmpeg"])  # ffprobe optional: probe falls back to parsing `ffmpeg -i`
     warnings: list[str] = []
@@ -181,9 +205,16 @@ def run_doctor() -> dict[str, Any]:
             warnings.append(f"MCP '{PLUGIN_NAME}' is not configured for Antigravity (no native plugin, no "
                             f"~/.gemini/config/mcp_config.json entry). {_PLUGIN_FIX}")
 
-    captions = _complex_caption_readiness()
+    captions = _complex_caption_readiness(blocked_probes)
     if not captions["ready"]:
         warnings.append(captions["hint"])
+    if blocked_probes:
+        unique_blocked = list(dict.fromkeys(blocked_probes))
+        warnings.append(
+            f"Host sandbox restricted {len(unique_blocked)} probe(s) ({', '.join(unique_blocked[:3])}). "
+            "In Gemini for Mac, enable 'Allow full file access' on the Local MCP connector. Only if probes are still "
+            "blocked, add Gemini in System Settings -> Privacy & Security -> Files and Folders."
+        )
     if not plugin_installed:
         install_hints.append("Optional: `agstudio install-plugin --target antigravity` adds the native Antigravity plugin.")
 
@@ -207,7 +238,7 @@ def run_doctor() -> dict[str, Any]:
     }
 
 
-def _complex_caption_readiness() -> dict[str, Any]:
+def _complex_caption_readiness(blocked: list[str] | None = None) -> dict[str, Any]:
     """Can Hindi/Indic captions be shaped correctly (Pillow raqm, possibly via the helper process)?"""
     from antigravity_studio.captions import FRIBIDI_HINT, raqm_available, render_caption_batch
 
@@ -215,9 +246,18 @@ def _complex_caption_readiness() -> dict[str, Any]:
         return {"ready": True, "mode": "in-process", "hint": ""}
     import tempfile
 
-    with tempfile.TemporaryDirectory() as tmp:
-        res = render_caption_batch([{"text": "\u0939\u093f\u0902\u0926\u0940", "out": f"{tmp}/probe.png",
-                                     "max_width": 400}])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            res = render_caption_batch([{"text": "\u0939\u093f\u0902\u0926\u0940", "out": f"{tmp}/probe.png",
+                                         "max_width": 400}])
+    except OSError as exc:
+        if blocked is not None:
+            blocked.append(f"caption-tempdir:{exc.__class__.__name__}")
+        return {
+            "ready": False,
+            "mode": "sandbox-blocked",
+            "hint": f"Host sandbox blocked the Hindi caption shaping probe ({exc}). Grant 'Allow full file access' to verify shaping.",
+        }
     if res.get("ok"):
         return {"ready": True, "mode": "helper-process", "hint": ""}
     return {"ready": False, "mode": "unavailable",
