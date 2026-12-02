@@ -1,21 +1,313 @@
-# @qualixar/antigravity-studio
+<p align="center">
+  <img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/banner.png" alt="Antigravity Studio: one brief in Google Antigravity or the Gemini app, a verified film, movie or Short out" width="100%">
+</p>
 
-Verified AI film, movie and Shorts studio for **Google Antigravity**, the **Gemini app** and **Claude Code**.
-This npm package is a zero-dependency launcher for the [`antigravity-studio`](https://pypi.org/project/antigravity-studio/)
-Python package, so you can run it anywhere Node.js 18+ and [uv](https://docs.astral.sh/uv/) are available.
+<h1 align="center">Antigravity Studio</h1>
+
+<p align="center">
+  <b>The verified AI film, movie and Shorts studio for Google Antigravity, the Gemini app and Claude Code.</b><br>
+  One MCP server drives Google Flow, Flow Music, Genie, Stitch and NotebookLM, renders locally with FFmpeg and HyperFrames,
+  and refuses to call anything "done" until 7 fail-closed reliability gates pass.
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/antigravity-studio/"><img alt="PyPI" src="https://img.shields.io/pypi/v/antigravity-studio?color=F59E0B&label=pypi"></a>
+  <a href="https://www.npmjs.com/package/@qualixar/antigravity-studio"><img alt="npm" src="https://img.shields.io/npm/v/@qualixar/antigravity-studio?color=F59E0B&label=npm"></a>
+  <a href="https://github.com/qualixar/antigravity-studio/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/qualixar/antigravity-studio/ci.yml?label=tests"></a>
+  <a href="https://github.com/qualixar/antigravity-studio/blob/main/LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-14151E"></a>
+  <img alt="22 MCP tools" src="https://img.shields.io/badge/MCP-22%20tools-2563EB">
+  <img alt="7 gates" src="https://img.shields.io/badge/reliability-7%20fail--closed%20gates-2E9E4F">
+  <img alt="macOS Linux Windows" src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20Windows-supported-14151E">
+</p>
+
+<p align="center">
+  <a href="#install-in-one-minute">Install</a> ·
+  <a href="#what-you-can-make">What you can make</a> ·
+  <a href="#the-creative-hub">Creative hub</a> ·
+  <a href="#the-7-reliability-gates">7 gates</a> ·
+  <a href="#movie-engine-agstudio-movie">Movie engine</a> ·
+  <a href="#shorts--reels">Shorts</a> ·
+  <a href="#all-22-mcp-tools">All tools</a> ·
+  <a href="https://youtu.be/DeZQVBWT-8I">Episode 1 (YouTube)</a> ·
+  <a href="https://github.com/qualixar/antigravity-studio/tree/main/docs">Docs</a> ·
+  <a href="https://qualixar.com/products/antigravity-studio">Product page</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/qualixar/antigravity-studio"><img alt="Star on GitHub" src="https://img.shields.io/github/stars/qualixar/antigravity-studio?style=for-the-badge&logo=github&label=Star%20Antigravity%20Studio&color=F59E0B"></a>
+</p>
+<p align="center">
+  <b>Free and MIT-licensed. If it saves you a day of editing or a copyright strike, <a href="https://github.com/qualixar/antigravity-studio">give it a star</a>.</b><br>
+  Stars are how other Antigravity and Gemini creators find it, and they decide what gets built next.
+</p>
+
+---
+
+AI video tools are good at making one beautiful clip. They are bad at the other 90% of a film: keeping the same
+face and wardrobe across 30 shots, placing dialogue in two languages, mixing music under a voice without burying
+it, hitting broadcast loudness, avoiding a copyright strike, and proving any of it. Antigravity Studio is that
+other 90%. Your agent (Antigravity, Gemini or Claude) does the creative direction; the studio keeps state on disk,
+hashes every artifact, and checks the result mechanically. This is AI Reliability Engineering applied to film:
+the agent never grades its own homework.
+
+<p align="center"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/docs/diagrams/architecture.png" alt="Antigravity Studio architecture: hosts, MCP server, engines, reliability layer, local media and Google tools" width="100%"></p>
+
+## Install in one minute
+
+You need nothing pre-installed except [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`,
+or `winget install astral-sh.uv`). FFmpeg comes **bundled** with the package, so there is no Homebrew step and
+nothing changes on your system.
+
+**Not technical?** Open Google Antigravity and paste:
+
+> Set up Antigravity Studio from https://github.com/qualixar/antigravity-studio by following its SETUP.md.
+
+### Google Antigravity (native plugin: skill + director agent + MCP)
 
 ```bash
-npx -y @qualixar/antigravity-studio doctor            # check ffmpeg, captions, plugins
-npx -y @qualixar/antigravity-studio install-plugin --target all
-npx -y @qualixar/antigravity-studio movie init ~/Movies/rudra
-npx -y @qualixar/antigravity-studio mcp               # stdio MCP server (stdout = JSON-RPC only)
+uvx antigravity-studio install-plugin --target antigravity
 ```
 
-MCP client config:
+Restart Antigravity, then ask: *"Run studio_doctor."* The installer writes an absolute launcher, so the
+Antigravity App finds the server even though GUI apps start with a minimal PATH.
+
+### Gemini app (macOS)
+
+```bash
+uvx antigravity-studio install-plugin --target gemini-app
+```
+
+It prints the exact **Name**, **Command** and the Skill file to paste into the Gemini app.
+
+- **Skill:** Customise → Skills → upload the printed `SKILL.md`. Google documents this path for the Mac app.
+- **Local MCP:** Customise → Connectors → + Custom → Local MCP, then paste the printed command.
+  This has been verified on a recent Mac build. Google's public docs currently describe only remote MCP connectors
+  for the Gemini web app, so if your build doesn't show Local MCP, use the Skill plus Antigravity.
+
+### Claude Code
+
+```bash
+uvx antigravity-studio install-plugin --target claude-code   # prints: claude mcp add --scope user antigravity-studio -- ...
+```
+
+### Any MCP client (Cursor, Windsurf, Claude Desktop, custom agents)
 
 ```json
-{ "mcpServers": { "antigravity-studio": { "command": "npx", "args": ["-y", "@qualixar/antigravity-studio", "mcp"] } } }
+{ "mcpServers": { "antigravity-studio": { "command": "uvx", "args": ["--from", "antigravity-studio", "agstudio", "mcp"] } } }
 ```
 
-The launcher pins the Python package to the same version as this npm package and writes nothing to stdout.
-Full documentation: https://github.com/qualixar/antigravity-studio#readme
+or with Node: `"command": "npx", "args": ["-y", "@qualixar/antigravity-studio", "mcp"]`.
+The server writes nothing but JSON-RPC to stdout (tested on every build).
+
+## What you can make
+
+| You ask for | Pipeline | What you get |
+|---|---|---|
+| A 60-second brand film or ad | `studio_init` → `studio_next_step` loop → `studio_master_av` → `studio_verify_all` | Research brief, product stills, storefront, locked cast, shots, score, a -14 LUFS master and a gate report |
+| A multi-character movie in English and Hindi | `agstudio movie init` → `PROMPTS.md` → shots → `cast-check` → `mix` | Up to 30 shots, 2–6 locked characters, dialogue + SFX + ducked music, per-language `.srt`, a visual tail |
+| A YouTube Short / Instagram Reel | `agstudio render-reel` | 1080×1920 at 60 fps, avatar on the bottom, motion graphics on top, UI-safe captions, -13 LUFS |
+| A ready-to-upload package | `agstudio export-desktop` | `~/Desktop/<project>-Launch-Package/` with master, thumbnail, captions, `SEO.md`, `PACKAGE.json` |
+
+Director Mode (default) pauses after every artifact for your approval or creative direction, and approvals are
+bound to the file's SHA-256, so a regenerated file needs a fresh approval. Autopilot runs end to end and still
+enforces every gate.
+
+## The creative hub
+
+Antigravity Studio connects your agent to each tool through the most reliable path that exists today, and says so.
+
+| Tool | How the studio uses it | Connection |
+|---|---|---|
+| **Google Stitch** | UI and storefront designs for brand films | Google's official Stitch MCP (`stitch.googleapis.com/mcp`, API key) alongside this server |
+| **NotebookLM / Gemini Notebook** | Research brief and story bible | Google's official Notebook MCP (public preview, `notebook.googleapis.com/mcp`) or the web app |
+| **Google Flow** | Character posters and shots (with Ingredients) | You generate in the browser; `studio_watch_downloads` ingests and verifies the files |
+| **Flow Music** | Original score and stems | Browser → Downloads intake; stems are declared licensed sources for Gate 7 |
+| **Project Genie** | Explorable 3D world plates | Browser → Downloads intake (`genie` in the filename) |
+| **Pomelli** | Brand DNA and studio product stills | Browser → Downloads intake |
+| **HyperFrames + FFmpeg** | Brand reveal, end card, normalising, mixing, mastering | Local and deterministic; FFmpeg bundled |
+| **brief2mp4** (Qualixar) | Motion graphics, kinetic type, 3D product shots for the top half of a Short | `agstudio install-skills brief2mp4` |
+| **brief2motion** (Qualixar) | Motion websites and scroll stories, handed to brief2mp4 for video | `agstudio install-skills brief2motion` |
+| **SuperLocalMemory** (Qualixar) | One memory shared by Antigravity, Gemini and Claude sessions | [superlocalmemory.com](https://superlocalmemory.com) |
+
+Flow, Flow Music, Genie and Pomelli have no public API today, so the studio never scrapes them and never touches a
+login or CAPTCHA. You click Generate; the studio does everything before and after. Companion skills come from
+pinned, MIT-licensed GitHub releases, extracted with path-traversal checks, licence files included.
+
+```bash
+agstudio install-skills brief2mp4 brief2motion --target antigravity    # or claude-code, or gemini-app (zip for upload)
+```
+
+## The 7 reliability gates
+
+<p align="center"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/docs/diagrams/reliability-gates.png" alt="The 7 fail-closed reliability gates" width="100%"></p>
+
+Every gate runs on files on disk and fails closed: a missing measurement is a failure, not a pass.
+
+| Gate | Checks | Fails when |
+|---|---|---|
+| 1 · Contract | Manifest against a Draft 2020-12 schema, unique safe paths, runtime budget | Any schema or path violation, duration off target |
+| 2 · Cast drift | SHA-256-verified references, 3 keyframes per shot, palette coherence, per-character contact strips | Missing receipt, flat frame, abrupt discontinuity, drift below threshold |
+| 3 · Seams & flicker | Black frames, unintended freezes, shot boundaries, HyperFrames hide-before-entrance race | Black > 0.5 s, freeze before the end card, blank seam |
+| 4 · Loudness | EBU R128 integrated loudness and true peak | Outside target ± 1 LU, true peak above ceiling |
+| 5 · Duration & tail | Resolution, fps, durations, real frames inside the visual tail | Spec mismatch, blank tail |
+| 6 · Evidence sheet | Contact sheet of every shot, hashed into the report | Any shot missing |
+| 7 · Copyright & originality | Franchise IP (Batman, Superman, Joker, Marvel, Avengers, Spider-Man, Disney, Star Wars and more) in titles, prompts, dialogue and SEO text; audio sources and rip markers | Any franchise term, an audio file without a licensed origin |
+
+`exports/gates.json` is bound to a SHA-256 fingerprint of every input, so editing anything afterwards marks the
+report stale. Gate 7 is a mechanical pre-flight scan; it is not legal advice and it is not YouTube Content ID.
+
+## Movie engine (`agstudio movie`)
+
+<p align="center"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/docs/diagrams/movie-pipeline.png" alt="Movie pipeline: init, generate, intake, cast-check, mix" width="100%"></p>
+
+```bash
+agstudio movie init ~/Movies/rudra                  # long, 16:9; add --format short for a 9:16 cut
+agstudio movie status ~/Movies/rudra                # what exists, what is verified, the next action
+agstudio watch-downloads ~/Movies/rudra             # after each Flow / Flow Music download
+agstudio ingest ~/Movies/rudra --source ~/Movies/rudra/assets/flow/clip.mp4 --id shot_01 --stage shot \
+  --tool google_flow --model omni-flash --dest shots/shot_01.mp4
+agstudio movie cast-check ~/Movies/rudra            # per-character drift strips across every shot
+agstudio movie mix ~/Movies/rudra                   # -14 LUFS long / -13 LUFS short, captions per language
+agstudio export-desktop ~/Movies/rudra
+```
+
+The built-in template, **RUDRA: Monsoon Vigilante**, is an original Indian sci-fi story written for this project:
+flooded Mumbai in 2047, a power-line technician in a storm-drinking harness, an honest flood-unit inspector, a
+retired hydro-engineer and a water-cartel boss. It ships with four Cast Vault characters (wardrobe invariants plus
+en-IN and Hindi voice profiles), four scenes, eight shots with timed beats and quoted lines, SFX cues, a Flow
+Music brief, and a `PROMPTS.md` you can paste straight into Flow. Every prompt is self-contained and ends with an
+Avoid list (no on-screen text, no emblems, no franchise costumes).
+
+The mix keeps each shot's native lip-synced audio, places external dialogue and SFX at exact timeline positions,
+ducks music under the dialogue bus with a sidechain compressor, holds the last frame for the visual tail, and
+verifies duration, loudness and that dialogue is still audible before writing a receipt.
+
+## Shorts & Reels
+
+```bash
+agstudio render-reel my-project --avatar avatar/take3.mp4 --top motion/explainer.mp4 \
+  --captions captions/reel.srt --music audio/theme.wav
+```
+
+- 1080×1920, 60 fps, avatar on the bottom half, motion graphics (video or image) on the top half.
+- Captions are rendered as images, so they work on any FFmpeg build, inside the area that Shorts, Reels and
+  TikTok chrome never covers. Hindi and other Indic scripts are shaped correctly, or the render refuses with an
+  install hint. It never ships broken glyphs.
+- The avatar's native voice is mapped at unity gain and is never muted, replaced or time-stretched; a clip
+  without audio is refused. Music is sidechain-ducked under the voice, then the mix is two-pass normalised to
+  -13 LUFS with a -1 dBTP ceiling.
+
+## All 22 MCP tools
+
+| Tool | CLI | Purpose |
+|---|---|---|
+| `studio_doctor` | `agstudio doctor` | FFmpeg (bundled or system), caption shaping, Chrome CDP, plugin and Gemini app status |
+| `studio_init` / `studio_validate` | `init` / `validate` | Scaffold and validate a brand-film project |
+| `studio_status` / `studio_next_step` | `status` / `next` | Verified progress and the deterministic next step |
+| `studio_record_receipt` / `studio_ingest_downloads` | `receipt` / `ingest` | SHA-256 receipts; atomic ingest into a manifest slot |
+| `studio_review_step` / `studio_set_mode` | `review` / `mode` | Director Mode approvals and feedback; switch modes |
+| `studio_check_cast_drift` | `drift` | Gate 2 for brand films |
+| `studio_render_hyperframes` | `render-endcard` / `render-brand-reveal` | Deterministic end card and brand reveal |
+| `studio_master_av` / `studio_verify_all` | `master` / `verify` | Two-pass -14 LUFS master; all 7 gates |
+| `studio_record_control` | `record` | macOS Recordly screen-recording control |
+| `studio_verify_copyright` | `verify-copyright` | Gate 7 on its own |
+| `studio_watch_downloads` | `watch-downloads` | Flow / Flow Music / Genie / Stitch intake (copy, verify, receipt) |
+| `studio_render_short_reel` | `render-reel` | 9:16 Short/Reel engine |
+| `studio_export_desktop` | `export-desktop` | Verified launch package on the Desktop |
+| `studio_movie_init` / `studio_movie_status` | `movie init` / `movie status` | Multi-character movie projects |
+| `studio_movie_cast_check` / `studio_movie_mix` | `movie cast-check` / `movie mix` | Cast Vault drift gate; final movie mix |
+| — | `install-plugin` / `install-skills` | Antigravity plugin, Gemini app and Claude Code setup; companion skills |
+
+## What it guarantees, and what it doesn't
+
+It guarantees that every artifact it reports was hashed, every gate result came from a measurement, loudness and
+durations match the manifest, the avatar voice was not altered, and an exported package matches a fresh
+verification. It does **not** recognise faces (Gate 2 measures continuity and palette and gives you strips to
+judge by eye), it does not clear rights (Gate 7 is a pre-flight scan), and it does not generate video itself.
+Generation happens in Google's tools under your own account and plan.
+
+## Live workflow (Episode 1)
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-pomelli-handsfree.gif" width="420" alt="Pomelli studio stills driven from Antigravity"><br><sub>Studio product stills (Pomelli)</sub></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-flow-cast-lock.gif" width="420" alt="Cast lock and multi-era shots in Google Flow"><br><sub>Cast lock and multi-era shots (Flow)</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-genie4-3d.gif" width="420" alt="Explorable 3D store in Project Genie"><br><sub>Explorable 3D world (Genie)</sub></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-kairo-commercial.gif" width="420" alt="Final commercial assembled locally"><br><sub>Local edit, mix and master</sub></td>
+  </tr>
+</table>
+
+<p align="center"><a href="https://youtu.be/DeZQVBWT-8I"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/yt-ep1-thumb.png" width="480" alt="Episode 1 walkthrough on YouTube"></a><br><b><a href="https://youtu.be/DeZQVBWT-8I">Watch the 8m48s Episode 1 walkthrough</a></b></p>
+
+## Documentation
+
+| Guide | |
+|---|---|
+| [Getting started](https://github.com/qualixar/antigravity-studio/blob/main/docs/getting-started.md) | First Short, movie or brand film in ten minutes |
+| [Installation by host](https://github.com/qualixar/antigravity-studio/blob/main/docs/installation.md) | Antigravity, Gemini app, Claude Code, any MCP client |
+| [Creative hub](https://github.com/qualixar/antigravity-studio/blob/main/docs/creative-hub.md) | Stitch and NotebookLM MCPs, Downloads intake, brief2mp4, brief2motion |
+| [Reliability gates](https://github.com/qualixar/antigravity-studio/blob/main/docs/reliability-gates.md) | Every check, threshold and how to fix a FAIL |
+| [Movie engine](https://github.com/qualixar/antigravity-studio/blob/main/docs/movie-engine.md) | Full `movie.manifest.json` reference |
+| [Shorts and Reels](https://github.com/qualixar/antigravity-studio/blob/main/docs/shorts-and-reels.md) | Layout, safe zones, voice rules |
+| [MCP tools and CLI](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md) | All 22 tools with parameters |
+| [Architecture](https://github.com/qualixar/antigravity-studio/blob/main/docs/architecture.md) | State, receipts, fingerprints, modules |
+| [Troubleshooting](https://github.com/qualixar/antigravity-studio/blob/main/docs/troubleshooting.md) | Fixes for common failures |
+
+Project policies: [Security](https://github.com/qualixar/antigravity-studio/blob/main/SECURITY.md) ·
+[Contributing](https://github.com/qualixar/antigravity-studio/blob/main/CONTRIBUTING.md) ·
+[Code of conduct](https://github.com/qualixar/antigravity-studio/blob/main/CODE_OF_CONDUCT.md) ·
+[Changelog](https://github.com/qualixar/antigravity-studio/blob/main/CHANGELOG.md) ·
+[Cite this project](https://github.com/qualixar/antigravity-studio/blob/main/CITATION.cff)
+
+## FAQ
+
+**Do I need to install FFmpeg?** No. The package depends on `imageio-ffmpeg`, which ships an FFmpeg binary inside
+its wheel. If `ffprobe` is missing, the studio reads stream facts from FFmpeg directly. A system FFmpeg is used
+when present. `agstudio doctor` shows which one is active.
+
+**Does it use my Gemini API key or cost money?** The studio itself makes no paid API calls. Google's official
+Stitch MCP needs a Stitch API key; Flow, Flow Music and Genie run under your own Google plan in the browser.
+
+**Hindi captions look wrong.** Run `agstudio doctor`. Complex-script captions need FriBiDi (`brew install fribidi`
+on macOS, `sudo apt install libfribidi0` on Ubuntu). The reel engine refuses to render rather than ship broken text.
+
+**Can I use my own story instead of Rudra?** Yes. Edit `movie.manifest.json` (2–6 characters, up to 30 shots) and
+run `agstudio movie validate`.
+
+**Where is my data?** On your disk, in the project folder. Nothing is uploaded by the studio.
+
+## Development
+
+```bash
+git clone https://github.com/qualixar/antigravity-studio && cd antigravity-studio
+uv sync --extra dev
+uv run pytest            # 69 tests incl. real FFmpeg renders, MCP stdio and the npm launcher
+uv run ruff check src tests
+node npm/bin/antigravity-studio.js doctor --json
+```
+
+Contributions are welcome: read [CONTRIBUTING.md](https://github.com/qualixar/antigravity-studio/blob/main/CONTRIBUTING.md) first.
+
+## Star history
+
+<p align="center">
+  <a href="https://star-history.com/#qualixar/antigravity-studio&Date"><img src="https://api.star-history.com/svg?repos=qualixar/antigravity-studio&type=Date" alt="Star history of qualixar/antigravity-studio" width="600"></a>
+</p>
+
+<p align="center">
+  <b>Found it useful? <a href="https://github.com/qualixar/antigravity-studio">Star qualixar/antigravity-studio</a></b> and subscribe on
+  <a href="https://youtube.com/@Qualixar-AI">YouTube (@Qualixar-AI)</a> for the build episodes.
+</p>
+
+---
+
+<p align="center">
+  Built by <a href="https://qualixar.com"><b>Qualixar</b></a>, the independent AI Reliability Engineering research initiative of
+  Varun Pratap Bhardwaj (<a href="https://x.com/varunPbhardwaj">@varunPbhardwaj</a>) · MIT License<br>
+  <sub>Antigravity Studio is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by Google.
+  Google, Antigravity, Gemini, Flow, Stitch, NotebookLM and Genie are trademarks of Google LLC.</sub>
+</p>
+
+<!-- mcp-name: io.github.qualixar/antigravity-studio -->
