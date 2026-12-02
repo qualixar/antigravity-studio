@@ -204,7 +204,7 @@ def test_doctor_and_recordly_survive_macos_sandbox_permission_errors(fake_home: 
     orig_is_file = Path.is_file
 
     def guarded_exists(self: Path) -> bool:
-        if str(self).startswith("/Applications/"):
+        if self.as_posix().startswith("/Applications/"):  # as_posix: Windows spells it \Applications\
             raise PermissionError(1, "Operation not permitted", str(self))
         return orig_exists(self)
 
