@@ -165,3 +165,92 @@ def test_printed_commands_are_quoted_for_the_users_shell() -> None:
     assert "'" not in _command_line(launcher, windows=True)
     posix = {"command": "/Users/a b/.local/bin/agstudio", "args": ["mcp"]}
     assert _command_line(posix, windows=False) == "'/Users/a b/.local/bin/agstudio' mcp"
+
+
+def test_plugin_upgrade_never_leaves_bak_folders_inside_plugins_dir(tmp_path: Path) -> None:
+    """Backups must live OUTSIDE plugins/ so Antigravity never auto-discovers .bak-* copies as colliding MCP servers."""
+    plugins = tmp_path / "plugins"
+    plugins.mkdir()
+    # Seed a legacy pre-fix .bak-* folder inside plugins/ to confirm automatic cleanup on upgrade.
+    legacy = plugins / "antigravity-studio.bak-20261202T201437Z"
+    legacy.mkdir()
+    (legacy / "plugin.json").write_text('{"name": "antigravity-studio"}\n', encoding="utf-8")
+
+    first = install_plugin("antigravity", launcher="installed", plugins_dir=str(plugins))
+    assert first["ok"], first
+    second = install_plugin("antigravity", launcher="installed", plugins_dir=str(plugins))
+    assert second["ok"], second
+
+    children = [p.name for p in plugins.iterdir()]
+    assert children == ["antigravity-studio"], f"Unexpected entries inside plugins/: {children}"
+
+    backups_dir = tmp_path / "plugins-backups"
+    assert backups_dir.is_dir()
+    backup_path = Path(second["results"][0]["backup_of_previous"])
+    assert backup_path.parent == backups_dir and backup_path.is_dir()
+    assert not legacy.exists()
+    assert (backups_dir / legacy.name).is_dir()
+
+
+def test_doctor_and_recordly_survive_macos_sandbox_permission_errors(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sandboxed hosts (e.g. Gemini.app) raising PermissionError on OS probes must get clean JSON, never crash."""
+    import subprocess
+    import tempfile
+
+    from antigravity_studio import captions as captions_mod
+    from antigravity_studio import recordly as recordly_mod
+
+    orig_exists = Path.exists
+    orig_is_file = Path.is_file
+
+    def guarded_exists(self: Path) -> bool:
+        if str(self).startswith("/Applications/"):
+            raise PermissionError(1, "Operation not permitted", str(self))
+        return orig_exists(self)
+
+    def guarded_is_file(self: Path) -> bool:
+        if "DevToolsActivePort" in str(self):
+            raise PermissionError(1, "Operation not permitted", str(self))
+        return orig_is_file(self)
+
+    def fail_tempdir(*_args, **_kwargs):
+        raise PermissionError(1, "Operation not permitted", "/tmp")
+
+    monkeypatch.setattr(Path, "exists", guarded_exists)
+    monkeypatch.setattr(Path, "is_file", guarded_is_file)
+    monkeypatch.setattr(captions_mod, "raqm_available", lambda: False)
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", fail_tempdir)
+
+    report = run_doctor()
+    assert isinstance(report, dict)
+    assert report["complex_script_captions"]["mode"] == "sandbox-blocked"
+    assert any("sandbox" in w.lower() for w in report["warnings"])
+
+    monkeypatch.setattr(recordly_mod.platform, "system", lambda: "Darwin")
+    res_exists = recordly_mod.control_recordly("status")
+    assert res_exists["ok"] is False and "sandbox" in res_exists["error"].lower()
+
+    monkeypatch.setattr(Path, "exists", lambda _self: True)
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: (_ for _ in ()).throw(PermissionError(1, "Operation not permitted")))
+    res_sub = recordly_mod.control_recordly("status")
+    assert res_sub["ok"] is False and "sandbox" in res_sub["error"].lower()
+
+
+def test_plugin_staging_never_happens_inside_plugins_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Antigravity mounts any folder in plugins/ with a plugin.json, so even a transient staging copy must live outside."""
+    import shutil as _shutil
+
+    from antigravity_studio import plugin_install
+
+    plugins = tmp_path / "plugins"
+    copies: list[Path] = []
+    real_copytree = _shutil.copytree
+
+    def spy(src, dst, *args, **kwargs):
+        copies.append(Path(dst))
+        return real_copytree(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(plugin_install.shutil, "copytree", spy)
+    assert install_plugin("antigravity", launcher="installed", plugins_dir=str(plugins))["ok"]
+    assert copies and all(plugins not in c.parents for c in copies), copies
+    assert sorted(p.name for p in plugins.iterdir()) == ["antigravity-studio"]

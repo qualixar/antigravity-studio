@@ -19,7 +19,16 @@ def control_recordly(action: str) -> dict[str, Any]:
             "error": "Recordly automation is only supported on macOS.",
             "next_step": "Record your screen using OBS or your platform capture tool.",
         }
-    if not RECORDLY_APP.exists():
+    try:
+        installed = RECORDLY_APP.exists()
+    except OSError as exc:
+        return {
+            "ok": False,
+            "action": action,
+            "error": f"OS/sandbox blocked inspecting {RECORDLY_APP}: {exc}",
+            "next_step": "Grant 'Allow full file access' (Gemini.app) or Full Disk Access, or control Recordly manually.",
+        }
+    if not installed:
         return {
             "ok": False,
             "error": f"Recordly.app not found at {RECORDLY_APP}",
@@ -85,6 +94,13 @@ def control_recordly(action: str) -> dict[str, Any]:
             }
     except subprocess.TimeoutExpired:
         return {"ok": False, "action": action, "error": f"Recordly command timed out after {SUBPROCESS_TIMEOUT_SEC}s."}
+    except OSError as exc:
+        return {
+            "ok": False,
+            "action": action,
+            "error": f"OS/sandbox blocked Recordly '{action}': {exc}",
+            "next_step": "Keep Recordly open and press Cmd+Shift+R manually, or run from Antigravity/Terminal.",
+        }
 
     return {
         "ok": False,

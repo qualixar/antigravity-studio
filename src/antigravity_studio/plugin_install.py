@@ -87,6 +87,33 @@ def _command_line(launcher: dict[str, Any], *, windows: bool | None = None) -> s
     return shlex.join(parts)
 
 
+def _plugin_backups_root(plugins_root: Path) -> Path:
+    """Keep upgrade backups OUTSIDE plugins/ so Antigravity never auto-discovers .bak-* copies as live MCP servers."""
+    return plugins_root.parent / f"{plugins_root.name}-backups"
+
+
+def _unique_backup_path(backups_root: Path, base_name: str) -> Path:
+    candidate = backups_root / base_name
+    suffix = 1
+    while candidate.exists():
+        candidate = backups_root / f"{base_name}-{suffix}"
+        suffix += 1
+    return candidate
+
+
+def _relocate_legacy_backups(plugins_root: Path, backups_root: Path) -> list[str]:
+    """Move any pre-0.2.3 `<plugin>.bak-*` directories out of plugins/ so they cannot collide with the live plugin."""
+    moved: list[str] = []
+    prefix = f"{PLUGIN_NAME}.bak-"
+    for entry in sorted(plugins_root.iterdir()):
+        if entry.is_dir() and entry.name.startswith(prefix):
+            backups_root.mkdir(parents=True, exist_ok=True)
+            target = _unique_backup_path(backups_root, entry.name)
+            shutil.move(str(entry), str(target))
+            moved.append(str(target))
+    return moved
+
+
 def install_antigravity(launcher: dict[str, Any], *, plugins_dir: str | None = None, dry_run: bool = False) -> dict[str, Any]:
     """Copy the plugin kit into the Antigravity global plugins folder with an absolute launcher."""
     root = Path(plugins_dir).expanduser() if plugins_dir else antigravity_plugins_root()
@@ -96,7 +123,11 @@ def install_antigravity(launcher: dict[str, Any], *, plugins_dir: str | None = N
         return {**result, "ok": True}
     kit = plugin_kit_dir()
     root.mkdir(parents=True, exist_ok=True)
-    staging = root / f".{PLUGIN_NAME}.staging-{os.getpid()}"
+    backups_root = _plugin_backups_root(root)
+    relocated_legacy = _relocate_legacy_backups(root, backups_root)
+    # Stage beside plugins/, never inside it: Antigravity mounts every folder there that has a plugin.json.
+    backups_root.mkdir(parents=True, exist_ok=True)
+    staging = backups_root / f".{PLUGIN_NAME}.staging-{os.getpid()}"
     shutil.rmtree(staging, ignore_errors=True)
     shutil.copytree(kit, staging, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
     mcp_cfg = {"mcpServers": {"studio": {"command": launcher["command"], "args": launcher["args"]}}}
@@ -109,13 +140,16 @@ def install_antigravity(launcher: dict[str, Any], *, plugins_dir: str | None = N
                 carried.append(skill.name)
     backup = None
     if dest.exists():
-        backup = root / f"{PLUGIN_NAME}.bak-{utc_now_iso().replace(':', '').replace('-', '')}"
-        os.replace(dest, backup)
+        backups_root.mkdir(parents=True, exist_ok=True)
+        stamp = utc_now_iso().replace(":", "").replace("-", "")
+        backup = _unique_backup_path(backups_root, f"{PLUGIN_NAME}.bak-{stamp}")
+        shutil.move(str(dest), str(backup))
     os.replace(staging, dest)
     return {
         **result,
         "ok": True,
         "backup_of_previous": str(backup) if backup else None,
+        "legacy_backups_relocated": relocated_legacy,
         "companion_skills_kept": carried,
         "instructions": [
             f"Installed the Antigravity plugin at {dest}",
