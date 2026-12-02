@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qualixar.com/schemas/antigravity-studio/shot.receipt.schema.json",
+  "title": "Antigravity Studio Asset Receipt",
+  "type": "object",
+  "required": ["schema_version", "artifact_id", "stage", "tool", "model", "file_path", "sha256", "bytes", "attempt", "recorded_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "artifact_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+    "stage": { "type": "string", "enum": ["research", "brand_dna", "website", "cast", "shot", "score", "hyperframes", "master"] },
+    "tool": { "type": "string", "minLength": 1 },
+    "model": { "type": "string", "minLength": 1 },
+    "file_path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+$" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "bytes": { "type": "integer", "minimum": 1 },
+    "duration_sec": { "type": ["number", "null"] },
+    "prompt_sha256": { "type": "string" },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "notes": { "type": "string" },
+    "recorded_at": { "type": "string" },
+    "upstream_hashes": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "companion_hashes": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

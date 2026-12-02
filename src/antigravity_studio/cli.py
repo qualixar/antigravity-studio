@@ -1,0 +1,323 @@
+"""Dual-interface CLI (`agstudio`) with structured JSON error handling and human-readable mode."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from antigravity_studio import __version__
+from antigravity_studio.doctor import run_doctor
+from antigravity_studio.gates import run_all_gates, run_cast_drift_gate
+from antigravity_studio.hashing import read_json
+from antigravity_studio.hyperframes_engine import render_brand_reveal_video, render_endcard_video
+from antigravity_studio.manifest import validate_manifest, write_starter_project
+from antigravity_studio.mcp_server import run_mcp_server
+from antigravity_studio.media import master_commercial
+from antigravity_studio.recordly import control_recordly
+from antigravity_studio.state import (
+    compute_next_step,
+    ingest_downloaded_file,
+    record_attempt_failure,
+    record_receipt,
+    record_user_review,
+    set_execution_mode,
+    summarize_status,
+)
+
+
+class _StructuredArgumentParser(argparse.ArgumentParser):
+    """Emit structured JSON on parse errors when --json is present in argv."""
+
+    def error(self, message: str) -> None:
+        if "--json" in sys.argv:
+            print(json.dumps({"ok": False, "error": message, "code": "USAGE_ERROR"}, indent=2))
+            raise SystemExit(2)
+        super().error(message)
+
+
+def _format_human(payload: dict[str, Any]) -> str:
+    ok = payload.get("ok", payload.get("passed", True))
+    status_label = "OK" if ok else "FAIL"
+    lines = [f"[{status_label}]"]
+    for key in (
+        "project_id",
+        "title",
+        "execution_mode",
+        "stage",
+        "action",
+        "artifact_id",
+        "artifact_sha256",
+        "drift_strip_path",
+        "review_status",
+        "feedback",
+        "warning",
+        "summary",
+        "error",
+        "review_prompt",
+        "instruction",
+    ):
+        if key in payload and payload[key] not in (None, ""):
+            lines.append(f"  {key}: {payload[key]}")
+    if payload.get("pending_change_requests"):
+        lines.append("  pending_change_requests:")
+        for item in payload["pending_change_requests"]:
+            lines.append(f"    - {item.get('artifact_id')}: {item.get('feedback', '')}")
+    if payload.get("issues"):
+        lines.append("  issues:")
+        for issue in payload["issues"]:
+            lines.append(f"    - {issue}")
+    if "report" in payload and isinstance(payload["report"], dict):
+        lines.append("  gates:")
+        for g in payload["report"].get("gates", []):
+            badge = "PASS" if g.get("passed") else "FAIL"
+            lines.append(f"    [{badge}] {g.get('gate_id')}: {g.get('summary')}")
+    return "\n".join(lines)
+
+
+def _emit(payload: dict[str, Any], as_json: bool) -> int:
+    if as_json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        print(_format_human(payload))
+    ok = payload.get("ok", payload.get("passed", True))
+    return 0 if ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = _StructuredArgumentParser(
+        prog="agstudio",
+        description="Antigravity Studio: zero-drift AI film & brand orchestrator (CLI + MCP + 6 Reliability Gates).",
+    )
+    parser.add_argument("--version", action="version", version=f"agstudio {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("mcp", help="Run the 14-tool Antigravity Studio MCP server over stdio.")
+
+    p_doc = sub.add_parser("doctor", help="Verify ffmpeg, HyperFrames, live Chrome CDP, Recordly, and MCPs.")
+    p_doc.add_argument("--json", action="store_true", dest="as_json")
+
+    p_init = sub.add_parser("init", help="Scaffold a project directory with KAIRO starter manifest.")
+    p_init.add_argument("project_dir", type=str)
+    p_init.add_argument("--project-id", default="kairo-made-to-stay")
+    p_init.add_argument("--mode", choices=["director", "autopilot"], default="director", help="Execution mode (default: director).")
+    p_init.add_argument("--force", action="store_true", help="Overwrite an existing studio.manifest.json.")
+    p_init.add_argument("--json", action="store_true", dest="as_json")
+
+    p_mode = sub.add_parser("mode", help="Switch project execution mode between director and autopilot.")
+    p_mode.add_argument("project_dir", type=str)
+    p_mode.add_argument("execution_mode", choices=["director", "autopilot"])
+    p_mode.add_argument("--json", action="store_true", dest="as_json")
+
+    p_rev = sub.add_parser("review", help="Record user approval or creative feedback for an artifact (Director Mode).")
+    p_rev.add_argument("project_dir", type=str)
+    p_rev.add_argument("--artifact", required=True, dest="artifact_id")
+    rev_group = p_rev.add_mutually_exclusive_group(required=True)
+    rev_group.add_argument("--approve", action="store_true", help="Approve the current artifact SHA-256 and advance.")
+    rev_group.add_argument("--feedback", type=str, default=None, help="Request creative changes with specific direction.")
+    p_rev.add_argument("--expected-sha256", type=str, default=None, help="Require exact SHA-256 match before recording decision.")
+    p_rev.add_argument("--json", action="store_true", dest="as_json")
+
+    p_val = sub.add_parser("validate", help="Run Gate 1: validate studio.manifest.json contract.")
+    p_val.add_argument("project_dir", type=str)
+    p_val.add_argument("--json", action="store_true", dest="as_json")
+
+    p_st = sub.add_parser("status", help="Show SHA-256 verified artifact progress.")
+    p_st.add_argument("project_dir", type=str)
+    p_st.add_argument("--json", action="store_true", dest="as_json")
+
+    p_next = sub.add_parser("next", help="Return deterministic next production step.")
+    p_next.add_argument("project_dir", type=str)
+    p_next.add_argument("--json", action="store_true", dest="as_json")
+
+    p_rec = sub.add_parser("receipt", help="Record SHA-256 receipt for an existing project artifact.")
+    p_rec.add_argument("project_dir", type=str)
+    p_rec.add_argument("--id", required=True, dest="artifact_id")
+    p_rec.add_argument("--stage", required=True)
+    p_rec.add_argument("--tool", required=True)
+    p_rec.add_argument("--model", required=True)
+    p_rec.add_argument("--file", required=True, dest="rel_file_path")
+    p_rec.add_argument("--prompt", default="")
+    p_rec.add_argument("--duration", type=float, default=None)
+    p_rec.add_argument("--notes", default="")
+    p_rec.add_argument("--json", action="store_true", dest="as_json")
+
+    p_fail = sub.add_parser("record-failure", help="Record a rejected generation attempt against the retry cap.")
+    p_fail.add_argument("project_dir", type=str)
+    p_fail.add_argument("--id", required=True, dest="artifact_id")
+    p_fail.add_argument("--reason", required=True)
+    p_fail.add_argument("--json", action="store_true", dest="as_json")
+
+    p_ing = sub.add_parser("ingest", help="Atomically ingest a downloaded browser file into canonical project slot.")
+    p_ing.add_argument("project_dir", type=str)
+    p_ing.add_argument("--source", required=True)
+    p_ing.add_argument("--id", required=True, dest="artifact_id")
+    p_ing.add_argument("--stage", required=True)
+    p_ing.add_argument("--tool", required=True)
+    p_ing.add_argument("--model", required=True)
+    p_ing.add_argument("--dest", required=True, dest="dest_rel_path")
+    p_ing.add_argument("--prompt", default="")
+    p_ing.add_argument("--notes", default="")
+    p_ing.add_argument("--json", action="store_true", dest="as_json")
+
+    p_dr = sub.add_parser("drift", help="Run Gate 2: cast & prop anti-drift keyframe verification.")
+    p_dr.add_argument("project_dir", type=str)
+    p_dr.add_argument("--shot", default=None, dest="shot_id")
+    p_dr.add_argument("--json", action="store_true", dest="as_json")
+
+    p_hf = sub.add_parser("render-endcard", help="Render deterministic HyperFrames commercial endcard.")
+    p_hf.add_argument("project_dir", type=str)
+    p_hf.add_argument("--output", default=None)
+    p_hf.add_argument("--no-hyperframes", action="store_true")
+    p_hf.add_argument("--json", action="store_true", dest="as_json")
+
+    p_br = sub.add_parser("render-brand-reveal", help="Render shot_07 Pomelli + Stitch brand reveal composite.")
+    p_br.add_argument("project_dir", type=str)
+    p_br.add_argument("--shot", default=None, dest="shot_id")
+    p_br.add_argument("--output", default=None)
+    p_br.add_argument("--json", action="store_true", dest="as_json")
+
+    p_ms = sub.add_parser("master", help="Normalize all shots, mix verified score, and master to -14.0 LUFS.")
+    p_ms.add_argument("project_dir", type=str)
+    p_ms.add_argument("--output", default="exports/master.mp4")
+    p_ms.add_argument("--allow-no-score", action="store_true")
+    p_ms.add_argument("--json", action="store_true", dest="as_json")
+
+    p_vf = sub.add_parser("verify", help="Run all 6 fail-closed mechanical reliability gates.")
+    p_vf.add_argument("project_dir", type=str)
+    p_vf.add_argument("--master", default="exports/master.mp4")
+    p_vf.add_argument("--json", action="store_true", dest="as_json")
+
+    p_rd = sub.add_parser("record", help="Control macOS Recordly.app screen recording (status | open | toggle).")
+    p_rd.add_argument("action", choices=["status", "open", "toggle"])
+    p_rd.add_argument("--json", action="store_true", dest="as_json")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "mcp":
+        run_mcp_server()
+        return 0
+
+    as_json = bool(getattr(args, "as_json", False))
+
+    try:
+        if args.command == "doctor":
+            return _emit(run_doctor(), as_json)
+        if args.command == "init":
+            return _emit(
+                write_starter_project(
+                    Path(args.project_dir).expanduser(),
+                    project_id=args.project_id,
+                    execution_mode=args.mode,
+                    force=args.force,
+                ),
+                as_json,
+            )
+        if args.command == "mode":
+            return _emit(
+                set_execution_mode(Path(args.project_dir).expanduser(), args.execution_mode),
+                as_json,
+            )
+        if args.command == "review":
+            return _emit(
+                record_user_review(
+                    Path(args.project_dir).expanduser(),
+                    artifact_id=args.artifact_id,
+                    approved=bool(args.approve),
+                    feedback=args.feedback or "",
+                    expected_sha256=args.expected_sha256,
+                ),
+                as_json,
+            )
+        if args.command == "validate":
+            p = Path(args.project_dir).expanduser() / "studio.manifest.json"
+            if not p.is_file():
+                return _emit({"ok": False, "error": f"Manifest not found: {p}"}, as_json)
+            return _emit(validate_manifest(read_json(p)), as_json)
+        if args.command == "status":
+            return _emit(summarize_status(Path(args.project_dir).expanduser()), as_json)
+        if args.command == "next":
+            return _emit(compute_next_step(Path(args.project_dir).expanduser()), as_json)
+        if args.command == "receipt":
+            return _emit(
+                record_receipt(
+                    Path(args.project_dir).expanduser(),
+                    artifact_id=args.artifact_id,
+                    stage=args.stage,
+                    tool=args.tool,
+                    model=args.model,
+                    rel_file_path=args.rel_file_path,
+                    prompt_text=args.prompt,
+                    duration_sec=args.duration,
+                    notes=args.notes,
+                ),
+                as_json,
+            )
+        if args.command == "record-failure":
+            return _emit(
+                record_attempt_failure(Path(args.project_dir).expanduser(), args.artifact_id, args.reason),
+                as_json,
+            )
+        if args.command == "ingest":
+            return _emit(
+                ingest_downloaded_file(
+                    Path(args.project_dir).expanduser(),
+                    source_path=Path(args.source).expanduser(),
+                    artifact_id=args.artifact_id,
+                    stage=args.stage,
+                    tool=args.tool,
+                    model=args.model,
+                    dest_rel_path=args.dest_rel_path,
+                    prompt_text=args.prompt,
+                    notes=args.notes,
+                ),
+                as_json,
+            )
+        if args.command == "drift":
+            return _emit(run_cast_drift_gate(Path(args.project_dir).expanduser(), shot_id=args.shot_id), as_json)
+        if args.command == "render-endcard":
+            return _emit(
+                render_endcard_video(
+                    Path(args.project_dir).expanduser(),
+                    output_rel=args.output,
+                    prefer_hyperframes=not args.no_hyperframes,
+                ),
+                as_json,
+            )
+        if args.command == "render-brand-reveal":
+            return _emit(
+                render_brand_reveal_video(
+                    Path(args.project_dir).expanduser(),
+                    shot_id=args.shot_id,
+                    output_rel=args.output,
+                ),
+                as_json,
+            )
+        if args.command == "master":
+            return _emit(
+                master_commercial(
+                    Path(args.project_dir).expanduser(),
+                    output_rel=args.output,
+                    allow_no_score=args.allow_no_score,
+                ),
+                as_json,
+            )
+        if args.command == "verify":
+            return _emit(run_all_gates(Path(args.project_dir).expanduser(), master_rel=args.master), as_json)
+        if args.command == "record":
+            return _emit(control_recordly(args.action), as_json)
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError) as exc:
+        return _emit({"ok": False, "error": str(exc)}, as_json)
+
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

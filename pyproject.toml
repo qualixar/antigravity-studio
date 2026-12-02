@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.25.0,<2.0.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "antigravity-studio"
+version = "0.1.0"
+description = "Production-grade, zero-drift AI film & brand studio orchestrator (MCP + CLI + Skills + HyperFrames + 6 Reliability Gates) for Google Antigravity and the Google AI Creative Ecosystem."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+  { name = "Qualixar AI Reliability Engineering" }
+]
+keywords = ["antigravity", "mcp", "google-flow", "stitch", "notebooklm", "hyperframes", "ai-reliability", "video-production"]
+dependencies = [
+  "jsonschema>=4.23.0,<5.0.0",
+  "mcp>=2.2.0,<3.0.0",
+  "pillow>=11.0.0,<14.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0,<10.0.0",
+  "ruff>=0.8.0,<1.0.0",
+]
+
+[project.scripts]
+agstudio = "antigravity_studio.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/antigravity_studio"]
+
+[tool.hatch.build.targets.wheel.force-include]
+".antigravity" = "antigravity_studio/antigravity_kit"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "src/antigravity_studio/**",
+  ".antigravity/**",
+  "scripts/setup.sh",
+  "tests/**",
+  "README.md",
+  "LICENSE",
+  "pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

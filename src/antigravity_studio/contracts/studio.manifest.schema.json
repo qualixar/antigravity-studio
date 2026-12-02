@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qualixar.com/schemas/antigravity-studio/studio.manifest.schema.json",
+  "title": "Antigravity Studio Production Manifest",
+  "type": "object",
+  "required": ["schema_version", "project_id", "title", "target_duration_sec", "visual_tail_sec", "brand", "cast", "audio", "shots"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "project_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+    "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+    "execution_mode": { "type": "string", "enum": ["director", "autopilot"], "default": "director" },
+    "aspect_ratio": { "type": "string", "enum": ["16:9", "9:16", "1:1"], "default": "16:9" },
+    "fps": { "type": "integer", "enum": [24, 30, 60], "default": 30 },
+    "resolution": { "type": "string", "pattern": "^[0-9]{3,4}x[0-9]{3,4}$", "default": "1920x1080" },
+    "target_duration_sec": { "type": "number", "minimum": 6, "maximum": 600 },
+    "duration_tolerance_sec": { "type": "number", "minimum": 0.2, "maximum": 10, "default": 2.0 },
+    "visual_tail_sec": { "type": "number", "minimum": 3.0, "maximum": 10.0 },
+    "max_retries_per_shot": { "type": "integer", "minimum": 1, "maximum": 5, "default": 2 },
+    "brand": {
+      "type": "object",
+      "required": ["name", "tagline", "palette", "pomelli_brief", "stitch_prompt"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "tagline": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string" },
+        "palette": {
+          "type": "array",
+          "minLength": 2,
+          "maxLength": 6,
+          "items": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+        },
+        "pomelli_brief": { "type": "string", "minLength": 10 },
+        "stitch_prompt": { "type": "string", "minLength": 10 },
+        "notebooklm_topic": { "type": "string" }
+      }
+    },
+    "cast": {
+      "type": "array",
+      "minLength": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "role", "master_prompt", "reference_path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,39}$" },
+          "name": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "enum": ["character", "prop", "environment"] },
+          "master_prompt": { "type": "string", "minLength": 15 },
+          "reference_path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+$" },
+          "age_progression": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "required": ["target_lufs", "max_true_peak_dbtp", "score_tool", "score_prompt", "score_path"],
+      "additionalProperties": false,
+      "properties": {
+        "target_lufs": { "type": "number", "minimum": -24.0, "maximum": -10.0 },
+        "lufs_tolerance": { "type": "number", "minimum": 0.2, "maximum": 2.5, "default": 1.0 },
+        "max_true_peak_dbtp": { "type": "number", "minimum": -3.0, "maximum": -0.5 },
+        "score_tool": { "type": "string", "enum": ["flow_music", "gemini_api_lyria", "local_wav"] },
+        "score_prompt": { "type": "string", "minLength": 10 },
+        "score_path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+$" },
+        "stems": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "shots": {
+      "type": "array",
+      "minLength": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "order", "era_label", "duration_sec", "tool", "model", "camera", "prompt", "cast_refs", "output_path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^shot_[0-9]{2}$" },
+          "order": { "type": "integer", "minimum": 1 },
+          "era_label": { "type": "string", "minLength": 1 },
+          "duration_sec": { "type": "number", "minimum": 2.0, "maximum": 30.0 },
+          "tool": { "type": "string", "enum": ["google_flow", "project_genie", "pomelli_stitch_hyperframes", "hyperframes_endcard", "gemini_api_video"] },
+          "model": { "type": "string", "minLength": 1 },
+          "flow_features": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "camera": { "type": "string", "minLength": 5 },
+          "lighting": { "type": "string" },
+          "audio_cue": { "type": "string" },
+          "prompt": { "type": "string", "minLength": 15 },
+          "cast_refs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,39}$" }
+          },
+          "anchor_from_shot": { "type": ["string", "null"] },
+          "output_path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+$" }
+        }
+      }
+    }
+  }
+}
