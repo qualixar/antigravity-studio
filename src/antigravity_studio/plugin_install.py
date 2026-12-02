@@ -12,6 +12,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 from importlib import resources
 from pathlib import Path
@@ -78,8 +79,12 @@ def resolve_launcher(mode: str = "auto") -> dict[str, Any]:
     return {"command": sys.executable, "args": ["-m", "antigravity_studio", "mcp"], "kind": "python"}
 
 
-def _command_line(launcher: dict[str, Any]) -> str:
-    return shlex.join([launcher["command"], *launcher["args"]])
+def _command_line(launcher: dict[str, Any], *, windows: bool | None = None) -> str:
+    """One pasteable command line, quoted for the shell of this OS (cmd.exe rules on Windows, POSIX elsewhere)."""
+    parts = [launcher["command"], *launcher["args"]]
+    if os.name == "nt" if windows is None else windows:
+        return subprocess.list2cmdline(parts)
+    return shlex.join(parts)
 
 
 def install_antigravity(launcher: dict[str, Any], *, plugins_dir: str | None = None, dry_run: bool = False) -> dict[str, Any]:

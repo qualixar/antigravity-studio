@@ -21,7 +21,8 @@ All notable changes to this project are documented here. The format follows
 
 - **Windows.** CI now runs the full suite on Windows as well as macOS and Linux (Python 3.11 to 3.13). FFmpeg and
   ffprobe output is decoded as UTF-8 everywhere, so a Hindi file name can no longer crash a render on a Windows
-  code page. The uvx-cache check that picks the `install-plugin` launcher now recognises Windows paths. The FriBiDi
+  code page. On Windows, `install-plugin` now prints the Gemini app and Claude Code commands with Windows quoting
+  (double quotes) instead of POSIX single quotes, which Windows would not understand. The uvx-cache check that picks the `install-plugin` launcher now recognises Windows paths. The FriBiDi
   hint for Hindi captions includes a Windows recipe (MSYS2), proven in CI.
 
 ### Documentation
