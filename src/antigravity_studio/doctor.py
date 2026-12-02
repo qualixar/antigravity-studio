@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import socket
 import urllib.error
@@ -11,7 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from antigravity_studio import __version__
+from antigravity_studio.plugin_install import PLUGIN_NAME, antigravity_plugins_root
 from antigravity_studio.toolpaths import ffmpeg_exe, ffprobe_exe, which
+
+_PLUGIN_FIX = "Fix: `agstudio install-plugin --target antigravity --launcher installed`, then restart Antigravity."
 
 
 def _probe_chrome_cdp(timeout: float = 1.0) -> dict[str, Any]:
@@ -84,6 +88,48 @@ def _read_agy_mcps() -> dict[str, bool]:
         return {}
 
 
+def _plugin_mcp_problem(plugin_dir: Path) -> tuple[str | None, str | None]:
+    """Check the native plugin's own mcp_config.json. Returns (problem, command); problem None = usable."""
+    cfg_path = plugin_dir / "mcp_config.json"
+    if not cfg_path.is_file():
+        return f"plugin has no mcp_config.json at {cfg_path}", None
+    try:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return f"plugin mcp_config.json is unreadable ({exc.__class__.__name__})", None
+    servers = raw.get("mcpServers") if isinstance(raw, dict) else None
+    entries = [spec for spec in (servers or {}).values() if isinstance(spec, dict)] if isinstance(servers, dict) else []
+    if not entries:
+        return "plugin mcp_config.json lists no MCP server", None
+    enabled = [spec for spec in entries if not spec.get("disabled", False)]
+    if not enabled:
+        return "the plugin's MCP server is disabled", None
+    command = enabled[0].get("command")
+    if not isinstance(command, str) or not command.strip():
+        return "the plugin's MCP server has no command", None
+    if os.path.isabs(command) and not os.access(command, os.X_OK):
+        return f"the plugin's launcher {command} does not exist or is not executable", command
+    return None, command
+
+
+def antigravity_studio_mcp_status() -> dict[str, Any]:
+    """Is the antigravity-studio MCP server wired into Antigravity, by the native plugin or by mcp_config.json?"""
+    plugin_dir = antigravity_plugins_root() / PLUGIN_NAME
+    plugin_installed = (plugin_dir / "plugin.json").is_file()
+    problem, command = _plugin_mcp_problem(plugin_dir) if plugin_installed else (None, None)
+    via_plugin = plugin_installed and problem is None
+    via_config = bool(_read_agy_mcps().get(PLUGIN_NAME))
+    sources = [name for name, used in (("plugin", via_plugin), ("mcp_config", via_config)) if used]
+    return {
+        "configured": bool(sources),
+        "source": "+".join(sources) or None,
+        "plugin_installed": plugin_installed,
+        "plugin_dir": str(plugin_dir),
+        "plugin_command": command,
+        "problem": problem,
+    }
+
+
 def run_doctor() -> dict[str, Any]:
     """Inspect required runtime binaries, optional tools, live Chrome CDP, and Antigravity MCP config."""
     binaries = {
@@ -100,14 +146,15 @@ def run_doctor() -> dict[str, Any]:
     }
 
     mcps = _read_agy_mcps()
+    studio_mcp = antigravity_studio_mcp_status()
     mcp_configured = {
         key: mcps.get(key, False)
-        for key in ("notebooklm", "stitch", "chrome-devtools", "superlocalmemory", "antigravity-studio")
+        for key in ("notebooklm", "stitch", "chrome-devtools", "superlocalmemory")
     }
+    mcp_configured[PLUGIN_NAME] = studio_mcp["configured"]
 
     cdp = _probe_chrome_cdp()
-    plugin_dir = Path.home() / ".gemini" / "config" / "plugins" / "antigravity-studio"
-    plugin_installed = (plugin_dir / "plugin.json").is_file()
+    plugin_installed = studio_mcp["plugin_installed"]
     gemini_app_installed = platform.system() == "Darwin" and Path("/Applications/Gemini.app").exists()
     recordly_installed = platform.system() == "Darwin" and Path("/Applications/Recordly.app").exists()
 
@@ -123,11 +170,15 @@ def run_doctor() -> dict[str, Any]:
         )
     if not binaries["hyperframes"]:
         warnings.append("HyperFrames CLI not found on PATH (animated FFmpeg renderer available with degraded_fallback=true).")
-    for name in ("notebooklm", "stitch", "chrome-devtools", "antigravity-studio"):
-        if name == "antigravity-studio" and plugin_installed:
-            continue
+    for name in ("notebooklm", "stitch", "chrome-devtools"):
         if not mcp_configured.get(name):
             warnings.append(f"MCP '{name}' not enabled in ~/.gemini/config/mcp_config.json (config check only; run live MCP ping after restart).")
+    if not studio_mcp["configured"]:
+        if studio_mcp["problem"]:
+            warnings.append(f"MCP '{PLUGIN_NAME}' is not usable from the native plugin: {studio_mcp['problem']}. {_PLUGIN_FIX}")
+        else:
+            warnings.append(f"MCP '{PLUGIN_NAME}' is not configured for Antigravity (no native plugin, no "
+                            f"~/.gemini/config/mcp_config.json entry). {_PLUGIN_FIX}")
 
     captions = _complex_caption_readiness()
     if not captions["ready"]:
@@ -144,6 +195,7 @@ def run_doctor() -> dict[str, Any]:
         "media_probe": "ffprobe" if binaries["ffprobe"] else "ffmpeg-fallback",
         "binary_paths": binaries,
         "antigravity_mcps_configured": mcp_configured,
+        "antigravity_studio_mcp": studio_mcp,
         "chrome_cdp": cdp,
         "recordly_installed": recordly_installed,
         "antigravity_plugin_installed": plugin_installed,

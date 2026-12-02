@@ -28,12 +28,16 @@ agy plugin install ./plugin
 uvx antigravity-studio install-plugin --target gemini-app
 ```
 
-The command prints three things: a connector **Name**, a **Command**, and the path of the Skill file.
+The command prints a connector **Name**, a **Description**, a **Command**, and the path of the Skill file.
 
-- **Skill (documented by Google for the Mac app):** Customise → Skills → upload the printed `SKILL.md`.
-- **Local MCP connector:** Customise → Connectors → + Custom → Local MCP; paste the printed command and allow file
-  access if you want Downloads intake and Desktop export. This works on recent Mac builds; Google's public docs
-  currently describe remote MCP connectors for the web app only, so availability depends on your app version.
+- **Local MCP connector:** Customise → Connectors → + Custom → Local MCP; paste the printed values and allow full
+  file access if you want Downloads intake and Desktop export.
+- **Skill (documented by Google for the Mac app):** Customise → Skills → add the printed `SKILL.md`.
+- **Task mode is required.** Local MCP tools load only in **Task** mode: flip the **Chat | Task** switch under the
+  message box (or press **⌘.**), then attach your project folder with the **Folders** chip. Chat mode is
+  cloud-only.
+
+Step-by-step guide with upgrades and fixes: [Gemini app setup](gemini-app.md).
 
 ## Claude Code
 
@@ -44,7 +48,7 @@ uvx antigravity-studio install-plugin --target claude-code
 It prints one command for you to run, for example:
 
 ```bash
-claude mcp add --scope user antigravity-studio -- /absolute/path/to/uvx --quiet --from antigravity-studio==0.2.1 agstudio mcp
+claude mcp add --scope user antigravity-studio -- /absolute/path/to/uvx --quiet --from antigravity-studio==0.2.2 agstudio mcp
 ```
 
 ## Any other MCP client

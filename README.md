@@ -77,12 +77,17 @@ Antigravity App finds the server even though GUI apps start with a minimal PATH.
 uvx antigravity-studio install-plugin --target gemini-app
 ```
 
-It prints the exact **Name**, **Command** and the Skill file to paste into the Gemini app.
+It prints the exact **Name**, **Description**, **Command** and the Skill file to paste into the Gemini app.
 
-- **Skill:** Customise → Skills → upload the printed `SKILL.md`. Google documents this path for the Mac app.
-- **Local MCP:** Customise → Connectors → + Custom → Local MCP, then paste the printed command.
-  This has been verified on a recent Mac build. Google's public docs currently describe only remote MCP connectors
-  for the Gemini web app, so if your build doesn't show Local MCP, use the Skill plus Antigravity.
+1. **Local MCP:** Customise (left sidebar) → Connectors → + Custom → Local MCP. Paste the Name, Description and Command.
+2. **Skill (optional):** Customise → Skills → add the printed `SKILL.md`.
+3. **Switch to Task mode.** Under the "Ask Gemini" box, flip **Chat | Task** to **Task** (or press **⌘.**).
+   Chat mode runs in the cloud and never loads Local MCP tools.
+4. **Attach your project folder** with the **Folders** chip, then ask: *"Run studio_doctor."*
+
+Full walkthrough, upgrades and fixes: [Gemini app setup](https://github.com/qualixar/antigravity-studio/blob/main/docs/gemini-app.md).
+The Local MCP connector and Task mode were tested on the Mac app in December 2026; Google's public docs currently
+cover Skills on Mac and remote connectors on the web, so labels can vary by app version.
 
 ### Claude Code
 
@@ -247,6 +252,7 @@ Generation happens in Google's tools under your own account and plan.
 |---|---|
 | [Getting started](https://github.com/qualixar/antigravity-studio/blob/main/docs/getting-started.md) | First Short, movie or brand film in ten minutes |
 | [Installation by host](https://github.com/qualixar/antigravity-studio/blob/main/docs/installation.md) | Antigravity, Gemini app, Claude Code, any MCP client |
+| [Gemini app setup](https://github.com/qualixar/antigravity-studio/blob/main/docs/gemini-app.md) | Local MCP connector, Task mode, Folders, upgrades and fixes on Mac |
 | [Creative hub](https://github.com/qualixar/antigravity-studio/blob/main/docs/creative-hub.md) | Stitch and NotebookLM MCPs, Downloads intake, brief2mp4, brief2motion |
 | [Reliability gates](https://github.com/qualixar/antigravity-studio/blob/main/docs/reliability-gates.md) | Every check, threshold and how to fix a FAIL |
 | [Movie engine](https://github.com/qualixar/antigravity-studio/blob/main/docs/movie-engine.md) | Full `movie.manifest.json` reference |

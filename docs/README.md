@@ -4,6 +4,7 @@
 |---|---|
 | [Getting started](getting-started.md) | You want a first film, movie or Short in ten minutes |
 | [Installation by host](installation.md) | You use Google Antigravity, the Gemini app, Claude Code or another MCP client |
+| [Gemini app setup](gemini-app.md) | You use the Gemini app on Mac (Local MCP, Task mode, Folders) |
 | [Creative hub and integrations](creative-hub.md) | You want Stitch, NotebookLM, Flow, Flow Music, Genie, Pomelli, brief2mp4 or brief2motion in the loop |
 | [The 7 reliability gates](reliability-gates.md) | You need to know exactly what is checked, with which thresholds, and how to fix a FAIL |
 | [Movie engine](movie-engine.md) | You are writing or editing `movie.manifest.json` |

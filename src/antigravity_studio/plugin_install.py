@@ -28,6 +28,14 @@ GEMINI_APP_DESCRIPTION = (
     "Verified AI video, movie and Shorts studio (Google Flow, Flow Music, Genie, Stitch, HyperFrames, "
     "FFmpeg) with 7 fail-closed reliability gates and a YouTube copyright pre-flight gate."
 )
+# Gemini for Mac only attaches Local MCP servers in Task mode; Chat mode is cloud-only.
+GEMINI_APP_MODE = "Task"
+GEMINI_APP_MODE_SHORTCUT = "\u2318."
+
+
+def antigravity_plugins_root() -> Path:
+    """The Antigravity global plugins folder (AGSTUDIO_ANTIGRAVITY_PLUGINS_DIR overrides, for tests and CI)."""
+    return Path(os.environ.get("AGSTUDIO_ANTIGRAVITY_PLUGINS_DIR") or "~/.gemini/config/plugins").expanduser()
 
 
 def plugin_kit_dir() -> Path:
@@ -75,8 +83,7 @@ def _command_line(launcher: dict[str, Any]) -> str:
 
 def install_antigravity(launcher: dict[str, Any], *, plugins_dir: str | None = None, dry_run: bool = False) -> dict[str, Any]:
     """Copy the plugin kit into the Antigravity global plugins folder with an absolute launcher."""
-    root = Path(plugins_dir or os.environ.get("AGSTUDIO_ANTIGRAVITY_PLUGINS_DIR") or "~/.gemini/config/plugins")
-    root = root.expanduser()
+    root = Path(plugins_dir).expanduser() if plugins_dir else antigravity_plugins_root()
     dest = root / PLUGIN_NAME
     result: dict[str, Any] = {"target": "antigravity", "plugin_dir": str(dest), "launcher": launcher, "dry_run": dry_run}
     if dry_run:
@@ -113,7 +120,11 @@ def install_antigravity(launcher: dict[str, Any], *, plugins_dir: str | None = N
 
 
 def gemini_app_setup(launcher: dict[str, Any]) -> dict[str, Any]:
-    """Return the exact values for Gemini.app -> Customise -> Connectors -> + Custom -> Local MCP."""
+    """Return the exact values and steps for a Local MCP connector in Gemini for Mac.
+
+    Gemini for Mac has two modes. Chat runs in the cloud and never starts local servers; Task runs on
+    this Mac with a workspace folder and is the only mode that loads Local MCP tools.
+    """
     skill = plugin_kit_dir() / "skills" / PLUGIN_NAME / "SKILL.md"
     command = _command_line(launcher)
     return {
@@ -122,15 +133,25 @@ def gemini_app_setup(launcher: dict[str, Any]) -> dict[str, Any]:
         "name": "Antigravity Studio",
         "description": GEMINI_APP_DESCRIPTION,
         "command": command,
+        "mode": GEMINI_APP_MODE,
+        "mode_shortcut": GEMINI_APP_MODE_SHORTCUT,
         "skill_markdown_path": str(skill),
         "skill_markdown": skill.read_text(encoding="utf-8"),
         "instructions": [
-            "Open Gemini.app -> Customise -> Connectors -> + Custom -> Local MCP (menu names can vary by app version).",
-            "Name: Antigravity Studio",
-            f"Command: {command}",
-            "Tick 'Allow full file access' only if you want it to read ~/Downloads and write the ~/Desktop package.",
-            f"Optional skill: Customise -> Skills -> add the contents of {skill}",
-            "Then ask Gemini: 'Run studio_doctor'.",
+            ("1. Open Gemini for Mac -> Customise (left sidebar) -> Connectors -> + Custom -> Local MCP "
+             "(menu names can vary by app version)."),
+            "2. Name: Antigravity Studio",
+            f"3. Description: {GEMINI_APP_DESCRIPTION}",
+            f"4. Command: {command}",
+            "5. Tick 'Allow full file access' only if you want it to read ~/Downloads and write the ~/Desktop package. Save.",
+            (f"6. Start a new chat and switch from Chat to {GEMINI_APP_MODE} with the Chat | Task switch under the "
+             f"'Ask Gemini' box ({GEMINI_APP_MODE_SHORTCUT}, or the View menu). Chat mode is cloud-only and never "
+             "loads Local MCP tools."),
+            ("7. In Task mode, click the Folders chip and pick your project folder (the folder that holds or will "
+             "hold your studio project), so the Task has a workspace on this Mac."),
+            f"8. Optional skill: Customise -> Skills -> add the contents of {skill}",
+            ("9. In that Task, ask Gemini: 'Run studio_doctor'. If the tools are missing, you are still in Chat mode "
+             "or the connector is switched off."),
         ],
     }
 

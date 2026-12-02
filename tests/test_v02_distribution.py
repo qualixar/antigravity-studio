@@ -39,7 +39,7 @@ def test_versions_are_in_lockstep() -> None:
     npm = json.loads((REPO / "npm" / "package.json").read_text())["version"]
     mcp_args = json.loads((REPO / "plugin" / "mcp_config.json").read_text())["mcpServers"]["studio"]["args"]
     server = json.loads((REPO / "server.json").read_text())["version"]
-    assert py == plugin == npm == server == __version__ == "0.2.1"
+    assert py == plugin == npm == server == __version__ == "0.2.2"
     assert f"antigravity-studio=={py}" in mcp_args
 
 
