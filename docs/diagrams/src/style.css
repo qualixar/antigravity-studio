@@ -1,0 +1,22 @@
+/* Shared look for README diagrams: matches assets/banner.png (cream, serif headline, amber + blue accents). */
+:root{--bg:#FAF7F2;--card:#FFFFFF;--line:#E7E0D3;--ink:#16171D;--muted:#5F6170;--amber:#F59E0B;--amber-soft:#FEF3DC;
+--blue:#2563EB;--blue-soft:#E8EFFD;--green:#2E9E4F;--green-soft:#E6F4EA;--red:#D9443B;--red-soft:#FCE9E7;--dark:#17181F;}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink)}
+.frame{width:1600px;background:var(--bg);border:2px solid var(--line);border-radius:28px;padding:56px 64px;position:relative;overflow:hidden}
+.frame:before{content:"";position:absolute;left:-180px;top:-220px;width:640px;height:640px;border-radius:50%;background:#F8E7CC;opacity:.55;z-index:0}
+.frame > *{position:relative;z-index:1}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:54px;font-weight:700;letter-spacing:-.5px;line-height:1.05}
+.sub{font-size:22px;color:var(--muted);margin-top:12px;max-width:1300px}
+.pill{display:inline-block;font-family:"SF Mono",Menlo,monospace;font-size:15px;letter-spacing:1px;color:var(--amber);background:var(--dark);border-radius:999px;padding:7px 16px;margin-bottom:18px}
+.label{font-size:14px;font-weight:700;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin:0 0 12px 4px}
+.chip{display:inline-flex;align-items:center;gap:10px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 18px;font-size:19px;font-weight:600;box-shadow:0 2px 0 rgba(22,23,29,.04)}
+.dot{width:12px;height:12px;border-radius:50%}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:22px 24px;box-shadow:0 3px 0 rgba(22,23,29,.04)}
+.card h3{font-size:22px;margin-bottom:6px}
+.card p{font-size:17px;color:var(--muted);line-height:1.45}
+.num{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px;color:#fff;background:var(--ink);margin-bottom:14px}
+.down{display:flex;justify-content:center;margin:14px 0}
+.down svg{width:30px;height:34px}
+.row{display:flex;gap:16px}

@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+.steps{display:flex;align-items:stretch;gap:0}
+.step{flex:1;background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:22px 20px}
+.step h3{font-size:22px;margin-bottom:8px}
+.step p{font-size:16px;color:var(--muted);line-height:1.5}
+.step code{font-family:"SF Mono",Menlo,monospace;font-size:14px;background:#F3EFE7;border-radius:6px;padding:2px 6px;color:var(--ink)}
+.step.you{background:var(--blue-soft);border-color:#BFD0F7} .step.you .num{background:var(--blue)}
+.step.check{background:var(--green-soft);border-color:#BFE0C8} .step.check .num{background:var(--green)}
+.arr{display:flex;align-items:center;padding:0 8px}
+.arr svg{width:34px;height:24px}
+.buses{display:flex;gap:18px;margin-top:30px}
+.bus{flex:1;border-radius:18px;padding:22px 24px;background:#fff;border:1.5px solid var(--line)}
+.bus h3{font-size:21px;margin-bottom:8px}
+.bus p{font-size:17px;color:var(--muted);line-height:1.5}
+.bus.master{background:var(--dark);border:2px solid var(--amber);color:#fff} .bus.master p{color:#C9CAD3}
+</style></head><body><div class="frame">
+<div class="pill">MOVIE ENGINE &middot; agstudio movie</div>
+<h1>From one brief to a mixed, verified movie.</h1>
+<p class="sub">Every hand-off is checked. Nothing moves forward on an unverified file.</p>
+<div style="height:34px"></div>
+<div class="steps">
+ <div class="step"><div class="num">1</div><h3>Init</h3><p>Original template, <code>movie.manifest.json</code> and copy-paste <code>PROMPTS.md</code></p></div>
+ <div class="arr"><svg viewBox="0 0 34 24"><path d="M2 12h26M20 4l9 8-9 8" fill="none" stroke="#B9AF9C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+ <div class="step you"><div class="num">2</div><h3>You generate</h3><p>Posters and shots in Flow, the score in Flow Music, in your browser</p></div>
+ <div class="arr"><svg viewBox="0 0 34 24"><path d="M2 12h26M20 4l9 8-9 8" fill="none" stroke="#B9AF9C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+ <div class="step"><div class="num">3</div><h3>Intake</h3><p>New downloads copied in, decode-checked, one SHA-256 receipt per shot</p></div>
+ <div class="arr"><svg viewBox="0 0 34 24"><path d="M2 12h26M20 4l9 8-9 8" fill="none" stroke="#B9AF9C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+ <div class="step check"><div class="num">4</div><h3>Cast check</h3><p>Per-character strips, continuity and palette across every shot</p></div>
+ <div class="arr"><svg viewBox="0 0 34 24"><path d="M2 12h26M20 4l9 8-9 8" fill="none" stroke="#B9AF9C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+ <div class="step"><div class="num">5</div><h3>Mix</h3><p>Three buses below, a visual tail, and an <code>.srt</code> per language</p></div>
+</div>
+<div class="buses">
+ <div class="bus"><h3>🎙️ Dialogue</h3><p>Native lip-synced shot audio, never muted. Extra lines placed at shot start plus offset. Drives the ducking.</p></div>
+ <div class="bus"><h3>🎵 Music</h3><p>Licensed Flow Music stems looped to length, ducked under dialogue, 3 s fade into the tail.</p></div>
+ <div class="bus master"><h3>✓ Master and verify</h3><p>Two-pass EBU R128: -14 LUFS long, -13 LUFS short, -1 dBTP. Then duration, resolution, audible dialogue and Gate 7.</p></div>
+</div>
+</div></body></html>

@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+.gate{flex:1;background:#fff;border:1.5px solid var(--line);border-top:6px solid var(--green);border-radius:18px;padding:22px 18px}
+.gate .num{background:var(--green)}
+.gate h3{font-size:21px;margin-bottom:8px}
+.gate p{font-size:16px;color:var(--muted);line-height:1.45}
+.gate.new{border-top-color:var(--amber);background:#FFFBF2}
+.gate.new .num{background:var(--amber)}
+.tag{font-size:12px;font-weight:800;letter-spacing:1.5px;color:#B45309;background:var(--amber-soft);border-radius:999px;padding:3px 9px;margin-left:6px;vertical-align:middle}
+.outs{display:flex;gap:18px;margin-top:26px}
+.o{flex:1;border-radius:18px;padding:22px 26px;font-size:19px;line-height:1.5}
+.o b{display:block;font-size:22px;margin-bottom:4px}
+.pass{background:var(--green-soft);border:2px solid var(--green)} .pass b{color:#1E6B36}
+.fail{background:var(--red-soft);border:2px solid var(--red)} .fail b{color:#A3261F}
+</style></head><body><div class="frame">
+<div class="pill">RELIABILITY GATES</div>
+<h1>Seven gates. All must pass.</h1>
+<p class="sub">Measured by code, never judged by the agent. A missing measurement counts as a FAIL.</p>
+<div style="height:34px"></div>
+<div class="row">
+ <div class="gate"><div class="num">1</div><h3>Contract</h3><p>Manifest schema, safe paths, runtime budget</p></div>
+ <div class="gate"><div class="num">2</div><h3>Cast drift</h3><p>Faces and wardrobe match the hashed references</p></div>
+ <div class="gate"><div class="num">3</div><h3>Seams</h3><p>No black frames, freezes or flicker at cuts</p></div>
+ <div class="gate"><div class="num">4</div><h3>Loudness</h3><p>EBU R128 target and a true-peak ceiling</p></div>
+ <div class="gate"><div class="num">5</div><h3>Duration</h3><p>Spec, fps, size and a real visual tail</p></div>
+ <div class="gate"><div class="num">6</div><h3>Evidence</h3><p>Contact sheet hashed into the report</p></div>
+ <div class="gate new"><div class="num">7</div><h3>Copyright<span class="tag">YPP</span></h3><p>No franchise names, licensed audio only</p></div>
+</div>
+<div class="outs">
+ <div class="o pass"><b>✓ All 7 pass</b>gates.json is bound to a SHA-256 fingerprint of every input. The Desktop launch package is unlocked.</div>
+ <div class="o fail"><b>✕ Any fail</b>You get the exact issue and the fix. Any later edit makes the report stale, and export refuses until you verify again.</div>
+</div>
+</div></body></html>

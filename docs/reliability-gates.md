@@ -1,6 +1,6 @@
 # The 7 reliability gates
 
-![The 7 fail-closed reliability gates](diagrams/reliability-gates.svg)
+![The 7 fail-closed reliability gates](diagrams/reliability-gates.png)
 
 Run them all with `studio_verify_all` / `agstudio verify <project>`. The result is written to
 `exports/gates.json` (schema 1.1.0) with an evidence sheet at `exports/gates-sheet.jpg`. `overall_pass` is true

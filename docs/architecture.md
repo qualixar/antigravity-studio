@@ -1,6 +1,6 @@
 # Architecture
 
-![Antigravity Studio architecture](diagrams/architecture.svg)
+![Antigravity Studio architecture](diagrams/architecture.png)
 
 Antigravity Studio is one local process. A host app (Google Antigravity, the Gemini app, Claude Code or any MCP
 client) starts `agstudio mcp` over stdio; the same functions are available as `agstudio` CLI commands. The agent

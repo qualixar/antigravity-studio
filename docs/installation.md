@@ -66,7 +66,7 @@ uvx antigravity-studio install-plugin --target claude-code
 It prints one command for you to run, for example:
 
 ```bash
-claude mcp add --scope user antigravity-studio -- /absolute/path/to/uvx --quiet --from antigravity-studio==0.2.2 agstudio mcp
+claude mcp add --scope user antigravity-studio -- /absolute/path/to/uvx --quiet --from antigravity-studio==0.2.3 agstudio mcp
 ```
 
 ## Any other MCP client
