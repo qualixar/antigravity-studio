@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -75,7 +76,9 @@ def test_install_plugin_prints_gemini_app_and_claude_code_setup(tmp_path: Path) 
     by_target = {r["target"]: r for r in res["results"]}
     gem = by_target["gemini-app"]
     assert gem["name"] == "Antigravity Studio"
-    assert gem["command"].endswith(" mcp") and Path(gem["command"].split(" ")[0]).is_absolute()
+    assert gem["command"].endswith(" mcp")
+    first = shlex.split(gem["command"], posix=os.name != "nt")[0].strip('"')
+    assert Path(first).is_absolute()
     assert "Local MCP" in " ".join(gem["instructions"])
     assert gem["skill_markdown"].startswith("---\nname: antigravity-studio")
     assert by_target["claude-code"]["command"].startswith("claude mcp add --scope user antigravity-studio -- ")
