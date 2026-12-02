@@ -1,7 +1,7 @@
 name: release
+# Manual only: packages are published by the maintainer. Run from the Actions tab when wanted.
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
