@@ -112,7 +112,7 @@ def populate_valid_assets(tmp_path: Path, manifest: dict[str, Any]) -> None:
         artifact_id="research_brief",
         stage="research",
         tool="notebooklm",
-        model="ultra",
+        model="standard",
         rel_file_path="brand/research_brief.md",
     )["ok"]
 

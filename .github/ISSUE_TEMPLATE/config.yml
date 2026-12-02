@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/qualixar/antigravity-studio/tree/main/docs
+    about: Installation, the 7 gates, the movie engine and every MCP tool.
+  - name: Product page
+    url: https://qualixar.com/products/antigravity-studio
+    about: Overview and videos.

@@ -42,7 +42,7 @@ def gates_report_is_fresh_and_valid_locked(
 
     gate_ids = {g["gate_id"] for g in report["gates"]}
     if gate_ids != EXPECTED_GATE_IDS:
-        return False, report, "gates.json does not contain all 6 required distinct gate IDs"
+        return False, report, "gates.json does not contain all 7 required distinct gate IDs"
 
     computed_overall = all(bool(g["passed"]) for g in report["gates"])
     if bool(report["overall_pass"]) != computed_overall:
@@ -315,7 +315,7 @@ def compute_next_step_locked(
             "stage": "verify", "artifact_id": "gates_report",
             "driver": "local_reliability_gates", "output_path": "exports/gates.json",
             "reason": reason,
-            "instruction": "Run `agstudio verify` (or `studio_verify_all`) to execute all 6 mechanical reliability gates and bind exports/gates.json to current SHA-256 inputs.",
+            "instruction": "Run `agstudio verify` (or `studio_verify_all`) to execute all 7 mechanical reliability gates and bind exports/gates.json to current SHA-256 inputs.",
         }
 
     passed = bool(report and report.get("overall_pass"))

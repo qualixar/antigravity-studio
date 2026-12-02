@@ -1,6 +1,6 @@
 ---
 name: studio-director
-description: "Zero-drift Antigravity Studio orchestrator controlling NotebookLM, Pomelli, Stitch, Flow, Flow Music, Genie 4, HyperFrames, and 6 Reliability Gates."
+description: "Zero-drift Antigravity Studio orchestrator controlling NotebookLM, Pomelli, Stitch, Flow, Flow Music, Genie 4, HyperFrames, and 7 Reliability Gates (incl. Gate 7 copyright)."
 ---
 
 # Antigravity Studio Director Skill
@@ -12,7 +12,7 @@ At the start of a new project, ask the user which execution mode they prefer (or
 - **`director` (default — Interactive Creative Review):** After every produced artifact (brand brief, Pomelli hero, Stitch website, cast posters, each video shot after Gate 2 drift verification, music score, and master commercial), `studio_next_step` pauses with `action: "await_user_review"`. Present the asset (`rel_path` / `abs_path` and cast-drift strip for shots) to the user and ask for approval or creative direction (e.g., bag silhouette, lighting, camera move, wardrobe, music mood).
   - If approved: call `studio_review_step(project_dir, artifact_id=..., approved=True)` (or `agstudio review <dir> --artifact <id> --approve`).
   - If changes are requested: call `studio_review_step(project_dir, artifact_id=..., approved=False, feedback="<user direction>")` (or `agstudio review <dir> --artifact <id> --feedback "..."`). On the next call, `studio_next_step` returns `action: "regenerate_with_feedback"` carrying the user's exact feedback; regenerate that asset, record a fresh receipt, and present the updated result for fresh review (approvals are SHA-256 bound, so any regenerated file automatically requires fresh approval).
-- **`autopilot` (End-to-End Autonomous Run):** `studio_next_step` flows straight through every stage without pausing for per-step user approvals while still enforcing per-shot Gate 2 drift checks and all 6 mechanical reliability gates before completion.
+- **`autopilot` (End-to-End Autonomous Run):** `studio_next_step` flows straight through every stage without pausing for per-step user approvals while still enforcing per-shot Gate 2 drift checks and all 7 mechanical reliability gates before completion.
 
 ## Mandatory Execution Loop
 1. Call `studio_doctor` first. Confirm `ffmpeg`, `ffprobe`, Chrome CDP, `notebooklm`, and `stitch` are ready.
@@ -20,10 +20,10 @@ At the start of a new project, ask the user which execution mode they prefer (or
 3. Loop strictly on `studio_next_step(project_dir)`:
    - **`action == "await_user_review"` (Director Mode):** Show the asset to the user, collect approval or creative direction, and record via `studio_review_step` before advancing.
    - **`action == "regenerate_with_feedback"` (Director Mode):** Apply the exact `feedback` returned by `studio_next_step`, regenerate that specific artifact, and record a fresh SHA-256 receipt.
-   - **`notebooklm_mcp`**: Query/research in NotebookLM Ultra and write `brand/research_brief.md`.
+   - **`notebooklm_mcp`**: Query/research in NotebookLM and write `brand/research_brief.md`.
    - **`stitch_mcp`**: Call official Google Stitch MCP (`create_project` → `generate_screen_from_text` → `download_file`) into `website/`.
    - **`chrome_devtools_mcp`**: Open the exact URL (`labs.google.com/u/0/pomelli/`, `flow.google.com/`, `flowmusic.app/`, `labs.google/projectgenie`) in the user's visible signed-in Chrome. Upload locked `cast/` reference sheets via `upload_file`, paste the exact manifest prompt, download output, and call `studio_ingest_downloads`. If login/CAPTCHA appears, pause cleanly for the user — never attempt anti-bot bypasses.
    - **`hyperframes_brand_reveal_local` / `hyperframes_endcard_local`**: Call `studio_render_hyperframes` (`render-brand-reveal` / `render-endcard`) for deterministic brand reveal and endcard rendering.
 4. After every video shot, immediately call `studio_check_cast_drift(project_dir, shot_id)` and inspect `verification/cast_drift/<shot_id>_strip.jpg`. If cast/prop drift fails, retry bounded up to `max_retries_per_shot` (default 2) before escalating to human review.
 5. Once all shots & score have SHA-256 receipts (and approvals in Director Mode), call `studio_master_av(project_dir)` then `studio_verify_all(project_dir)`.
-6. **Completion Law:** Never declare the film done unless `exports/gates.json` reports `"overall_pass": true` across all 6 mechanical gates.
+6. **Completion Law:** Never declare the film done unless `exports/gates.json` reports `"overall_pass": true` across all 7 mechanical gates.

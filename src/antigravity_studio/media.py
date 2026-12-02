@@ -6,7 +6,6 @@ import contextlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -15,13 +14,14 @@ from typing import Any
 from antigravity_studio.hashing import project_lock, read_json, safe_resolve_inside
 from antigravity_studio.manifest import validate_manifest
 from antigravity_studio.state import artifact_valid_on_disk, load_state, record_receipt
+from antigravity_studio.toolpaths import ffmpeg_exe, ffprobe_exe
 
 PROBE_TIMEOUT_SEC = 30
 ENCODE_TIMEOUT_SEC = 180
 
 
 def _require_bin(name: str) -> str:
-    found = shutil.which(name)
+    found = ffmpeg_exe() if name == "ffmpeg" else ffprobe_exe()
     if not found:
         raise FileNotFoundError(f"Required binary not found on PATH: {name}")
     return found
@@ -36,8 +36,51 @@ def _escape_ffconcat_path(path: Path) -> str:
     return resolved.replace("\\", "\\\\").replace("'", "'\\''")
 
 
+def _probe_with_ffmpeg(path: Path) -> dict[str, Any]:
+    """ffprobe-free probe: parse `ffmpeg -i` stream lines (used when only the bundled ffmpeg exists)."""
+    ffmpeg = ffmpeg_exe()
+    if not ffmpeg:
+        return {"ok": False, "error": "ffmpeg not found (pip install antigravity-studio bundles one via imageio-ffmpeg)"}
+    try:
+        res = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                             check=False, timeout=PROBE_TIMEOUT_SEC)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": f"ffmpeg probe timed out after {PROBE_TIMEOUT_SEC}s on {path.name}"}
+    err = res.stderr
+    if "Input #0" not in err:
+        tail = err.strip().splitlines()[-1] if err.strip() else "unreadable media"
+        return {"ok": False, "error": tail}
+    dur = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err)
+    duration = int(dur.group(1)) * 3600 + int(dur.group(2)) * 60 + float(dur.group(3)) if dur else 0.0
+    video = re.search(r"Stream #\d+:\d+[^\n]*?: Video: (\w+)([^\n]*)", err)
+    audio = re.search(r"Stream #\d+:\d+[^\n]*?: Audio: (\w+)", err)
+    width = height = 0
+    fps = 0.0
+    if video:
+        size = re.search(r"\b(\d{2,5})x(\d{2,5})\b", video.group(2))
+        if size:
+            width, height = int(size.group(1)), int(size.group(2))
+        rate = re.search(r"([\d.]+) fps", video.group(2)) or re.search(r"([\d.]+) tbr", video.group(2))
+        fps = float(rate.group(1)) if rate else 0.0
+    return {
+        "ok": True,
+        "duration_sec": round(duration, 3),
+        "size_bytes": path.stat().st_size,
+        "has_video": video is not None,
+        "has_audio": audio is not None,
+        "width": width,
+        "height": height,
+        "fps": round(fps, 3),
+        "video_codec": video.group(1) if video else None,
+        "audio_codec": audio.group(1) if audio else None,
+        "probe": "ffmpeg-fallback",
+    }
+
+
 def probe_media(path: Path) -> dict[str, Any]:
     """Run ffprobe with bounded timeout and return normalized stream facts."""
+    if ffprobe_exe() is None:
+        return _probe_with_ffmpeg(path)
     try:
         ffprobe = _require_bin("ffprobe")
         res = subprocess.run(

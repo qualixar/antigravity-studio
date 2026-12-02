@@ -195,7 +195,7 @@ def test_live_mcp_stdio_exchange(tmp_path: Path) -> None:
             await session.initialize()
             tools = await session.list_tools()
             tool_names = {t.name for t in tools.tools}
-            assert len(tools.tools) == 14
+            assert len(tools.tools) == 22
             assert {"studio_review_step", "studio_set_mode"}.issubset(tool_names)
 
             proj = tmp_path / "mcp_proj"
@@ -213,7 +213,7 @@ def test_live_mcp_stdio_exchange(tmp_path: Path) -> None:
                     "artifact_id": "research_brief",
                     "stage": "research",
                     "tool": "notebooklm",
-                    "model": "ultra",
+                    "model": "standard",
                     "rel_file_path": "brand/research_brief.md",
                 },
             )
@@ -303,7 +303,11 @@ def test_wheel_install_works_outside_repo(tmp_path: Path) -> None:
             (
                 "from importlib.resources import files; "
                 "p = files('antigravity_studio').joinpath('antigravity_kit/skills/studio-director/SKILL.md'); "
-                "assert p.is_file(), 'missing bundled SKILL.md'"
+                "assert p.is_file(), 'missing bundled SKILL.md'; "
+                "k = files('antigravity_studio').joinpath('plugin_kit/plugin.json'); "
+                "assert k.is_file(), 'missing bundled Antigravity plugin kit'; "
+                "m = files('antigravity_studio').joinpath('contracts/movie.manifest.schema.json'); "
+                "assert m.is_file(), 'missing movie schema'"
             ),
         ],
         capture_output=True,
@@ -311,6 +315,8 @@ def test_wheel_install_works_outside_repo(tmp_path: Path) -> None:
         check=False,
     )
     assert res_kit.returncode == 0, res_kit.stderr
+    # `uvx antigravity-studio ...` needs a console script named after the package.
+    assert (venv_dir / "bin" / "antigravity-studio").is_file()
 
 
 def test_gate2_rejects_cast_palette_drift_swap(tmp_path: Path) -> None:
@@ -390,7 +396,7 @@ def test_corrupted_state_submaps_and_symlink_escape_rejected(tmp_path: Path, cap
     link_in_proj = proj / "brand" / "escape.md"
     link_in_proj.symlink_to(outside)
     rec = record_receipt(
-        proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="ultra", rel_file_path="brand/escape.md"
+        proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="standard", rel_file_path="brand/escape.md"
     )
     assert rec["ok"] is False
     assert "escape" in rec["error"].lower() or "symlink" in rec["error"].lower()
@@ -412,7 +418,7 @@ def test_director_mode_step_review_feedback_and_sha256_invalidation(tmp_path: Pa
     # 1. Record research_brief -> must pause with await_user_review
     brief_path = proj / "brand" / "research_brief.md"
     brief_path.write_text("# KAIRO Research v1\nInitial arc.", encoding="utf-8")
-    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="ultra", rel_file_path="brand/research_brief.md")["ok"] is True
+    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="standard", rel_file_path="brand/research_brief.md")["ok"] is True
 
     nxt = compute_next_step(proj)
     assert nxt["ok"] is True and nxt["execution_mode"] == "director" and nxt["action"] == "await_user_review"
@@ -433,7 +439,7 @@ def test_director_mode_step_review_feedback_and_sha256_invalidation(tmp_path: Pa
 
     # 4. Regenerate file with new content -> new SHA-256 automatically requires fresh review
     brief_path.write_text("# KAIRO Research v2\nMatte obsidian leather, brass clasp, 30-year patina.", encoding="utf-8")
-    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="ultra", rel_file_path="brand/research_brief.md")["ok"] is True
+    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="standard", rel_file_path="brand/research_brief.md")["ok"] is True
 
     after_regen = compute_next_step(proj)
     assert after_regen["action"] == "await_user_review" and after_regen["artifact_id"] == "research_brief" and len(after_regen["feedback_history"]) == 1
@@ -445,7 +451,7 @@ def test_director_mode_step_review_feedback_and_sha256_invalidation(tmp_path: Pa
 
     # 6. Modifying & re-recording research_brief invalidates stale approval automatically via SHA-256!
     brief_path.write_text("# KAIRO Research v3\nUnexpected late edit.", encoding="utf-8")
-    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="ultra", rel_file_path="brand/research_brief.md")["ok"] is True
+    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="standard", rel_file_path="brand/research_brief.md")["ok"] is True
     stale_check = compute_next_step(proj)
     assert stale_check["action"] == "await_user_review" and stale_check["artifact_id"] == "research_brief"
 
@@ -503,7 +509,7 @@ def test_autopilot_mode_mid_project_switching_and_cli_commands(tmp_path: Path, c
         artifact_id="research_brief",
         stage="research",
         tool="notebooklm",
-        model="ultra",
+        model="standard",
         rel_file_path="brand/research_brief.md",
     )["ok"] is True
     nxt_auto = compute_next_step(proj)
@@ -653,7 +659,7 @@ def test_stale_sha_and_pre_drift_shot_review_rejected(tmp_path: Path, capsys) ->
     sha_a = nxt_a["artifact_sha256"]
     assert sha_a == nxt_a["sha256"] and len(sha_a) == 64
     (proj / "brand" / "research_brief.md").write_text("# KAIRO Brief v2\nUpdated.", encoding="utf-8")
-    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="ultra", rel_file_path="brand/research_brief.md")["ok"]
+    assert record_receipt(proj, artifact_id="research_brief", stage="research", tool="notebooklm", model="standard", rel_file_path="brand/research_brief.md")["ok"]
     stale = record_user_review(proj, artifact_id="research_brief", approved=True, expected_sha256=sha_a)
     assert stale["ok"] is False and stale.get("code") == "stale_review_target"
     assert cli_main(["review", str(proj), "--artifact", "research_brief", "--approve", "--expected-sha256", sha_a, "--json"]) == 1

@@ -10,13 +10,22 @@ from typing import Any
 
 from antigravity_studio import __version__
 from antigravity_studio.doctor import run_doctor
+from antigravity_studio.downloads import watch_downloads
+from antigravity_studio.export import export_desktop
 from antigravity_studio.gates import run_all_gates, run_cast_drift_gate
 from antigravity_studio.hashing import read_json
 from antigravity_studio.hyperframes_engine import render_brand_reveal_video, render_endcard_video
 from antigravity_studio.manifest import validate_manifest, write_starter_project
 from antigravity_studio.mcp_server import run_mcp_server
 from antigravity_studio.media import master_commercial
+from antigravity_studio.movie import movie_status, run_movie_cast_check, write_movie_project
+from antigravity_studio.movie_manifest import MOVIE_MANIFEST, validate_movie_manifest
+from antigravity_studio.movie_mix import movie_mix
+from antigravity_studio.originality import verify_copyright
+from antigravity_studio.plugin_install import LAUNCHERS, TARGETS, install_plugin
 from antigravity_studio.recordly import control_recordly
+from antigravity_studio.reel import render_short_reel
+from antigravity_studio.skills_install import COMPANIONS, SKILL_TARGETS, install_skills
 from antigravity_studio.state import (
     compute_next_step,
     ingest_downloaded_file,
@@ -58,6 +67,10 @@ def _format_human(payload: dict[str, Any]) -> str:
         "error",
         "review_prompt",
         "instruction",
+        "reel_path",
+        "master_path",
+        "package_dir",
+        "next_step",
     ):
         if key in payload and payload[key] not in (None, ""):
             lines.append(f"  {key}: {payload[key]}")
@@ -65,6 +78,14 @@ def _format_human(payload: dict[str, Any]) -> str:
         lines.append("  pending_change_requests:")
         for item in payload["pending_change_requests"]:
             lines.append(f"    - {item.get('artifact_id')}: {item.get('feedback', '')}")
+    if payload.get("instructions"):
+        lines.append("  instructions:")
+        for item in payload["instructions"]:
+            lines.append(f"    - {item}")
+    if isinstance(payload.get("ingested"), list):
+        lines.append(f"  ingested: {len(payload['ingested'])} file(s)")
+        for item in payload["ingested"]:
+            lines.append(f"    - [{item.get('kind')}] {item.get('dest')}")
     if payload.get("issues"):
         lines.append("  issues:")
         for issue in payload["issues"]:
@@ -89,12 +110,12 @@ def _emit(payload: dict[str, Any], as_json: bool) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = _StructuredArgumentParser(
         prog="agstudio",
-        description="Antigravity Studio: zero-drift AI film & brand orchestrator (CLI + MCP + 6 Reliability Gates).",
+        description="Antigravity Studio: verified AI film, movie & Shorts studio (CLI + MCP + 7 Reliability Gates).",
     )
     parser.add_argument("--version", action="version", version=f"agstudio {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("mcp", help="Run the 14-tool Antigravity Studio MCP server over stdio.")
+    sub.add_parser("mcp", help="Run the Antigravity Studio MCP server over stdio (no other stdout output).")
 
     p_doc = sub.add_parser("doctor", help="Verify ffmpeg, HyperFrames, live Chrome CDP, Recordly, and MCPs.")
     p_doc.add_argument("--json", action="store_true", dest="as_json")
@@ -185,7 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ms.add_argument("--allow-no-score", action="store_true")
     p_ms.add_argument("--json", action="store_true", dest="as_json")
 
-    p_vf = sub.add_parser("verify", help="Run all 6 fail-closed mechanical reliability gates.")
+    p_vf = sub.add_parser("verify", help="Run all 7 fail-closed reliability gates (incl. Gate 7 copyright).")
     p_vf.add_argument("project_dir", type=str)
     p_vf.add_argument("--master", default="exports/master.mp4")
     p_vf.add_argument("--json", action="store_true", dest="as_json")
@@ -194,7 +215,91 @@ def build_parser() -> argparse.ArgumentParser:
     p_rd.add_argument("action", choices=["status", "open", "toggle"])
     p_rd.add_argument("--json", action="store_true", dest="as_json")
 
+    p_cp = sub.add_parser("verify-copyright", help="Run Gate 7: YPP copyright & originality pre-flight scan.")
+    p_cp.add_argument("project_dir", type=str)
+    p_cp.add_argument("--json", action="store_true", dest="as_json")
+
+    p_ip = sub.add_parser("install-plugin", help="Install the Antigravity plugin / print Gemini.app + Claude Code setup.")
+    p_ip.add_argument("--target", choices=TARGETS, default="antigravity")
+    p_ip.add_argument("--launcher", choices=LAUNCHERS, default="auto")
+    p_ip.add_argument("--plugins-dir", default=None, help="Override the Antigravity global plugins folder.")
+    p_ip.add_argument("--dry-run", action="store_true")
+    p_ip.add_argument("--json", action="store_true", dest="as_json")
+
+    p_is = sub.add_parser("install-skills", help="Install companion skills (brief2mp4, brief2motion) from pinned releases.")
+    p_is.add_argument("skills", nargs="+", choices=sorted(COMPANIONS))
+    p_is.add_argument("--target", choices=SKILL_TARGETS, default="antigravity")
+    p_is.add_argument("--dest-dir", default=None, help="Override the destination folder.")
+    p_is.add_argument("--json", action="store_true", dest="as_json")
+
+    p_wd = sub.add_parser("watch-downloads", help="Ingest new Flow / Flow Music / Genie / Stitch downloads (copy + verify).")
+    p_wd.add_argument("project_dir", type=str)
+    p_wd.add_argument("--downloads-dir", default=None)
+    p_wd.add_argument("--since-hours", type=float, default=24.0)
+    p_wd.add_argument("--dry-run", action="store_true")
+    p_wd.add_argument("--json", action="store_true", dest="as_json")
+
+    p_ex = sub.add_parser("export-desktop", help="Package a verified master + thumbnail + captions + SEO to ~/Desktop.")
+    p_ex.add_argument("project_dir", type=str)
+    p_ex.add_argument("--master", default=None, dest="master_rel")
+    p_ex.add_argument("--thumbnail", default=None, dest="thumbnail_rel")
+    p_ex.add_argument("--dest-root", default=None)
+    p_ex.add_argument("--overwrite", action="store_true")
+    p_ex.add_argument("--allow-unverified", action="store_true", help="Export even if verification fails (recorded).")
+    p_ex.add_argument("--json", action="store_true", dest="as_json")
+
+    p_rr = sub.add_parser("render-reel", help="Render a 1080x1920 60fps Short/Reel (avatar voice kept, -13 LUFS).")
+    p_rr.add_argument("project_dir", type=str)
+    p_rr.add_argument("--avatar", required=True, dest="avatar_rel")
+    p_rr.add_argument("--top", default=None, dest="top_rel", help="Motion-graphics video or image for the top half.")
+    p_rr.add_argument("--captions", default=None, dest="captions_rel", help=".srt to burn in (UI-safe zone).")
+    p_rr.add_argument("--music", default=None, dest="music_rel", help="Licensed music, ducked under the voice.")
+    p_rr.add_argument("--output", default="exports/reel_9x16.mp4")
+    p_rr.add_argument("--tail", type=float, default=3.5, dest="tail_sec")
+    p_rr.add_argument("--lufs", type=float, default=-13.0, dest="target_lufs")
+    p_rr.add_argument("--json", action="store_true", dest="as_json")
+
+    p_mv = sub.add_parser("movie", help="Multi-scene AI movie engine (init | validate | status | cast-check | mix).")
+    mv_sub = p_mv.add_subparsers(dest="movie_command", required=True)
+    m_init = mv_sub.add_parser("init", help="Scaffold a movie project from an original template.")
+    m_init.add_argument("project_dir", type=str)
+    m_init.add_argument("--template", default="rudra-monsoon-vigilante")
+    m_init.add_argument("--project-id", default=None)
+    m_init.add_argument("--format", choices=["long", "short"], default="long", dest="fmt")
+    m_init.add_argument("--force", action="store_true")
+    m_init.add_argument("--json", action="store_true", dest="as_json")
+    for name, help_text in (
+        ("validate", "Validate movie.manifest.json."),
+        ("status", "Show verified shots, missing refs and the next action."),
+        ("cast-check", "Gate 2: per-character drift strips across all shots."),
+    ):
+        mp = mv_sub.add_parser(name, help=help_text)
+        mp.add_argument("project_dir", type=str)
+        mp.add_argument("--json", action="store_true", dest="as_json")
+    m_mix = mv_sub.add_parser("mix", help="Stitch shots + dialogue + SFX + ducked music + visual tail, master loudness.")
+    m_mix.add_argument("project_dir", type=str)
+    m_mix.add_argument("--format", choices=["long", "short"], default=None, dest="fmt")
+    m_mix.add_argument("--output", default="exports/movie_master.mp4")
+    m_mix.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
+
+
+def _run_movie(args: argparse.Namespace) -> dict:
+    pdir = Path(args.project_dir).expanduser()
+    if args.movie_command == "init":
+        return write_movie_project(pdir, project_id=args.project_id, template=args.template, fmt=args.fmt,
+                                   force=args.force)
+    if args.movie_command == "validate":
+        path = pdir / MOVIE_MANIFEST
+        if not path.is_file():
+            return {"ok": False, "error": f"Manifest not found: {path}"}
+        return validate_movie_manifest(read_json(path))
+    if args.movie_command == "status":
+        return movie_status(pdir)
+    if args.movie_command == "cast-check":
+        return run_movie_cast_check(pdir)
+    return movie_mix(pdir, fmt=args.fmt, output_rel=args.output)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -313,7 +418,54 @@ def main(argv: list[str] | None = None) -> int:
             return _emit(run_all_gates(Path(args.project_dir).expanduser(), master_rel=args.master), as_json)
         if args.command == "record":
             return _emit(control_recordly(args.action), as_json)
-    except (OSError, ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError) as exc:
+        if args.command == "verify-copyright":
+            return _emit(verify_copyright(Path(args.project_dir).expanduser()), as_json)
+        if args.command == "install-plugin":
+            return _emit(
+                install_plugin(args.target, launcher=args.launcher, plugins_dir=args.plugins_dir, dry_run=args.dry_run),
+                as_json,
+            )
+        if args.command == "install-skills":
+            return _emit(install_skills(list(args.skills), target=args.target, dest_dir=args.dest_dir), as_json)
+        if args.command == "watch-downloads":
+            return _emit(
+                watch_downloads(
+                    Path(args.project_dir).expanduser(),
+                    downloads_dir=args.downloads_dir,
+                    since_hours=args.since_hours,
+                    dry_run=args.dry_run,
+                ),
+                as_json,
+            )
+        if args.command == "export-desktop":
+            return _emit(
+                export_desktop(
+                    Path(args.project_dir).expanduser(),
+                    dest_root=args.dest_root,
+                    master_rel=args.master_rel,
+                    thumbnail_rel=args.thumbnail_rel,
+                    overwrite=args.overwrite,
+                    allow_unverified=args.allow_unverified,
+                ),
+                as_json,
+            )
+        if args.command == "render-reel":
+            return _emit(
+                render_short_reel(
+                    Path(args.project_dir).expanduser(),
+                    avatar_rel=args.avatar_rel,
+                    top_rel=args.top_rel,
+                    captions_rel=args.captions_rel,
+                    music_rel=args.music_rel,
+                    output_rel=args.output,
+                    tail_sec=args.tail_sec,
+                    target_lufs=args.target_lufs,
+                ),
+                as_json,
+            )
+        if args.command == "movie":
+            return _emit(_run_movie(args), as_json)
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError) as exc:  # fail closed
         return _emit({"ok": False, "error": str(exc)}, as_json)
 
     return 2

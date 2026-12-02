@@ -1,0 +1,16 @@
+name: Gate verdict looks wrong
+description: A reliability gate passed something it should fail, or failed something it should pass
+labels: ["gates"]
+body:
+  - type: dropdown
+    id: gate
+    attributes: { label: Gate, options: ["1 Contract", "2 Cast drift", "3 Seams & flicker", "4 Loudness", "5 Duration & tail", "6 Evidence sheet", "7 Copyright & originality"] }
+    validations: { required: true }
+  - type: textarea
+    id: evidence
+    attributes: { label: Evidence, description: "The gate entry from exports/gates.json (or the tool output) and the image it names, if any.", render: json }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What you expected and why }
+    validations: { required: true }

@@ -6,7 +6,6 @@ import contextlib
 import html
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -17,17 +16,12 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from antigravity_studio.hashing import read_json, safe_resolve_inside
 from antigravity_studio.media import ENCODE_TIMEOUT_SEC, probe_media
 from antigravity_studio.state import record_receipt
+from antigravity_studio.toolpaths import ffmpeg_exe, which
 
 
 def find_hyperframes_bin() -> str | None:
-    """Locate hyperframes CLI on PATH or standard local node bin."""
-    found = shutil.which("hyperframes")
-    if found:
-        return found
-    hermes_bin = Path.home() / ".hermes" / "node" / "bin" / "hyperframes"
-    if hermes_bin.is_file():
-        return str(hermes_bin)
-    return None
+    """Locate the HyperFrames CLI on PATH or a well-known install folder."""
+    return which("hyperframes")
 
 
 def _parse_geometry(manifest: dict[str, Any]) -> tuple[int, int, int]:
@@ -180,7 +174,7 @@ def _render_animated_zoom_mp4(
     duration: float,
 ) -> tuple[bool, str]:
     """Render an animated subtle-push MP4 at exact manifest geometry/fps (never a frozen static image)."""
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = ffmpeg_exe()
     if not ffmpeg:
         return False, "ffmpeg not found on PATH"
 

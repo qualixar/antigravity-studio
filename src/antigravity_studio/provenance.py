@@ -27,6 +27,7 @@ EXPECTED_GATE_IDS = frozenset(
         "gate_4_audio_lufs",
         "gate_5_duration_tail",
         "gate_6_contact_sheet",
+        "gate_7_copyright_originality",
     }
 )
 VALID_RECEIPT_STAGES = frozenset(

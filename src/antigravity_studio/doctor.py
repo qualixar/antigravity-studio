@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import platform
-import shutil
 import socket
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+from antigravity_studio import __version__
+from antigravity_studio.toolpaths import ffmpeg_exe, ffprobe_exe, which
 
 
 def _probe_chrome_cdp(timeout: float = 1.0) -> dict[str, Any]:
@@ -85,19 +87,16 @@ def _read_agy_mcps() -> dict[str, bool]:
 def run_doctor() -> dict[str, Any]:
     """Inspect required runtime binaries, optional tools, live Chrome CDP, and Antigravity MCP config."""
     binaries = {
-        "ffmpeg": shutil.which("ffmpeg"),
-        "ffprobe": shutil.which("ffprobe"),
-        "uv": shutil.which("uv"),
-        "agy": shutil.which("agy"),
-        "nlm": shutil.which("nlm"),
-        "notebooklm_mcp": shutil.which("notebooklm-mcp"),
-        "gemini_api": shutil.which("gemini-api"),
-        "hyperframes": shutil.which("hyperframes")
-        or (
-            str(Path.home() / ".hermes" / "node" / "bin" / "hyperframes")
-            if (Path.home() / ".hermes" / "node" / "bin" / "hyperframes").is_file()
-            else None
-        ),
+        "ffmpeg": ffmpeg_exe(),
+        "ffprobe": ffprobe_exe(),
+        "uv": which("uv"),
+        "uvx": which("uvx"),
+        "node": which("node"),
+        "npx": which("npx"),
+        "agy": which("agy"),
+        "nlm": which("nlm"),
+        "notebooklm_mcp": which("notebooklm-mcp"),
+        "hyperframes": which("hyperframes"),
     }
 
     mcps = _read_agy_mcps()
@@ -107,13 +106,16 @@ def run_doctor() -> dict[str, Any]:
     }
 
     cdp = _probe_chrome_cdp()
+    plugin_dir = Path.home() / ".gemini" / "config" / "plugins" / "antigravity-studio"
+    plugin_installed = (plugin_dir / "plugin.json").is_file()
+    gemini_app_installed = platform.system() == "Darwin" and Path("/Applications/Gemini.app").exists()
     recordly_installed = platform.system() == "Darwin" and Path("/Applications/Recordly.app").exists()
 
-    required_ok = bool(binaries["ffmpeg"] and binaries["ffprobe"])
+    required_ok = bool(binaries["ffmpeg"])  # ffprobe optional: probe falls back to parsing `ffmpeg -i`
     warnings: list[str] = []
     install_hints: list[str] = []
 
-    if not binaries["ffmpeg"] or not binaries["ffprobe"]:
+    if not binaries["ffmpeg"]:
         install_hints.append("Install FFmpeg: macOS `brew install ffmpeg`, Ubuntu `sudo apt install ffmpeg`, Windows `winget install Gyan.FFmpeg`.")
     if not cdp["live"]:
         warnings.append(
@@ -122,18 +124,48 @@ def run_doctor() -> dict[str, Any]:
     if not binaries["hyperframes"]:
         warnings.append("HyperFrames CLI not found on PATH (animated FFmpeg renderer available with degraded_fallback=true).")
     for name in ("notebooklm", "stitch", "chrome-devtools", "antigravity-studio"):
+        if name == "antigravity-studio" and plugin_installed:
+            continue
         if not mcp_configured.get(name):
             warnings.append(f"MCP '{name}' not enabled in ~/.gemini/config/mcp_config.json (config check only; run live MCP ping after restart).")
 
+    captions = _complex_caption_readiness()
+    if not captions["ready"]:
+        warnings.append(captions["hint"])
+    if not plugin_installed:
+        install_hints.append("Optional: `agstudio install-plugin --target antigravity` adds the native Antigravity plugin.")
+
     return {
         "ok": required_ok,
+        "version": __version__,
         "platform": platform.system(),
         "required_runtime_ready": required_ok,
         "binaries": {k: bool(v) for k, v in binaries.items()},
+        "media_probe": "ffprobe" if binaries["ffprobe"] else "ffmpeg-fallback",
         "binary_paths": binaries,
         "antigravity_mcps_configured": mcp_configured,
         "chrome_cdp": cdp,
         "recordly_installed": recordly_installed,
+        "antigravity_plugin_installed": plugin_installed,
+        "gemini_app_installed": gemini_app_installed,
+        "complex_script_captions": captions,
         "warnings": warnings,
         "install_hints": install_hints,
     }
+
+
+def _complex_caption_readiness() -> dict[str, Any]:
+    """Can Hindi/Indic captions be shaped correctly (Pillow raqm, possibly via the helper process)?"""
+    from antigravity_studio.captions import raqm_available, render_caption_batch
+
+    if raqm_available():
+        return {"ready": True, "mode": "in-process", "hint": ""}
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        res = render_caption_batch([{"text": "\u0939\u093f\u0902\u0926\u0940", "out": f"{tmp}/probe.png",
+                                     "max_width": 400}])
+    if res.get("ok"):
+        return {"ready": True, "mode": "helper-process", "hint": ""}
+    return {"ready": False, "mode": "unavailable",
+            "hint": "Hindi/Indic captions need FriBiDi: macOS `brew install fribidi`, Ubuntu `sudo apt install libfribidi0`."}

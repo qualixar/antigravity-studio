@@ -1,46 +1,60 @@
-# SETUP.md — Agent-Guided Setup for Qualixar Antigravity Studio
+# SETUP.md: agent-guided setup for Antigravity Studio
 
-> Follow this file step by step whenever a user pastes:
-> **"Set up Qualixar Antigravity Studio from `https://github.com/qualixar/antigravity-studio` by following its SETUP.md"**
+> Follow this file step by step when a user says:
+> **"Set up Antigravity Studio from https://github.com/qualixar/antigravity-studio by following its SETUP.md."**
+> Most users are not technical. Explain each step in one plain sentence, ask before installing anything,
+> and never run commands that need an administrator password on their behalf.
 
-## Step 1 — Check Prerequisites
-Run a read-only check on the user's machine:
+## Step 1: make sure `uv` exists
+
 ```bash
-python3 --version
-ffmpeg -version | head -n 1
-uv --version || true
-```
-- Require **Python 3.11+** and **FFmpeg**.
-- If FFmpeg is missing, ask the user before installing:
-  - macOS: `brew install ffmpeg`
-  - Ubuntu / Debian: `sudo apt install ffmpeg`
-  - Windows: `winget install Gyan.FFmpeg`
-- Optional creative runtime helpers (check, do not force): `npx hyperframes --version`, Chrome remote debugging (`127.0.0.1:9222`).
-
-## Step 2 — Clone & Install `agstudio` (`v0.1.0`)
-Clone the repository into the user's workspace (or current directory) and run the one-command installer:
-```bash
-git clone https://github.com/qualixar/antigravity-studio.git
-cd antigravity-studio
-bash scripts/setup.sh
-```
-This installs `agstudio` into the local Python environment, exposes all 14 MCP tools via `agstudio mcp`, and installs the `.antigravity/` skills, agents, and workflows.
-
-## Step 3 — Register the Single MCP Server in Google Antigravity
-```bash
-agy mcp add antigravity-studio agstudio mcp
+uv --version
 ```
 
-## Step 4 — Verify Health (`studio_doctor`)
-```bash
-agstudio doctor --json
-```
-Confirm FFmpeg, Python, and MCP config report healthy. If the user plans to automate Google Flow, Pomelli, Stitch, or Project Genie in Chrome, remind them to enable Chrome Remote Debugging at `chrome://inspect/#remote-debugging` (`127.0.0.1:9222`).
+If it is missing, ask the user, then install it the official way for their OS
+(<https://docs.astral.sh/uv/getting-started/installation/>): macOS `brew install uv`,
+Windows `winget install --id=astral-sh.uv -e`. Python and FFmpeg do **not** need to be installed separately:
+`uv` fetches Python, and the package bundles an FFmpeg binary.
 
-## Step 5 — Scaffold Their First Project (Director Mode Default)
-Ask the user for their brand name, hero product, and preferred mode (`director` default — pauses after every step for their creative review — or `autopilot` for a hands-off draft):
+## Step 2: check the studio runs
+
 ```bash
-agstudio init projects/my-brand --project-id my-brand --mode director --json
-agstudio next projects/my-brand --json
+uvx antigravity-studio doctor
 ```
-Show the user the first planned step and wait for their creative direction before proceeding.
+
+Expect `[OK]`. If it reports that Hindi/Indic captions need FriBiDi and the user wants Hindi captions, suggest
+`brew install fribidi` (macOS) or `sudo apt install libfribidi0` (Ubuntu) and let them run it.
+
+## Step 3: connect it to the user's app
+
+Ask which app they use, then run the matching command and read the printed instructions back to them:
+
+| App | Command |
+|---|---|
+| Google Antigravity | `uvx antigravity-studio install-plugin --target antigravity` (then restart Antigravity) |
+| Gemini app (Mac) | `uvx antigravity-studio install-plugin --target gemini-app` (prints Name, Command and the Skill to paste) |
+| Claude Code | `uvx antigravity-studio install-plugin --target claude-code` (prints one `claude mcp add` command) |
+| All of them | `uvx antigravity-studio install-plugin --target all` |
+
+Optional companion skills for motion graphics and motion websites:
+
+```bash
+uvx antigravity-studio install-skills brief2mp4 brief2motion --target antigravity
+```
+
+## Step 4: first project
+
+Ask what they want to make, then start in Director Mode (the studio pauses for their approval after every step):
+
+- Brand film: `studio_init(project_dir, execution_mode="director")`, then loop on `studio_next_step`.
+- Movie: `studio_movie_init(project_dir)` for the original Rudra template, then open `PROMPTS.md` with them.
+- Short or Reel from an avatar clip: `studio_render_short_reel(project_dir, avatar_rel=...)`.
+
+After they download anything from Flow, Flow Music, Genie or Stitch, call `studio_watch_downloads`. Before any
+upload, call `studio_verify_copyright`, and finish with `studio_export_desktop`.
+
+## Rules for the setup agent
+
+- Never type passwords, API keys or one-time codes for the user; never bypass a login or CAPTCHA.
+- Never delete files in the user's Downloads or Desktop; the studio only copies.
+- Report gate failures verbatim. A film is done only when the gates pass.
