@@ -3,6 +3,26 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.2.2] - 2026-12-03
+
+### Fixed
+- **`studio_doctor` no longer reports a false negative for the native plugin.**
+  `antigravity_mcps_configured["antigravity-studio"]` is now true when the MCP server is configured by the native
+  Antigravity plugin (`~/.gemini/config/plugins/antigravity-studio/mcp_config.json`) or by
+  `~/.gemini/config/mcp_config.json`. A plugin entry counts only if it is enabled and has a command, and an absolute
+  launcher must still exist, so a plugin whose `agstudio` was uninstalled is reported with the exact problem and fix.
+  The new `antigravity_studio_mcp` field shows the source (`plugin`, `mcp_config` or both), the plugin path and the
+  launcher. Doctor also honours `AGSTUDIO_ANTIGRAVITY_PLUGINS_DIR`, like the installer.
+- **Gemini app setup now covers Task mode.** `install-plugin --target gemini-app` prints numbered steps with the
+  connector **Description**, and tells you to switch the **Chat | Task** switch to **Task** (**⌘.**) and attach your
+  project folder with the **Folders** chip before asking for `studio_doctor`. Chat mode in the Gemini app for Mac is
+  cloud-only and never loads Local MCP tools. The bundled skill tells Gemini to send you to Task mode when the tools
+  are missing.
+
+### Documentation
+- New [Gemini app setup](docs/gemini-app.md) guide: Chat versus Task mode, the full connector walkthrough, upgrades
+  for each launcher type, and fixes. README, SETUP.md, installation and troubleshooting pages updated to match.
+
 ## [0.2.1] - 2026-12-03
 
 ### Changed

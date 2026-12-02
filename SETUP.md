@@ -32,9 +32,14 @@ Ask which app they use, then run the matching command and read the printed instr
 | App | Command |
 |---|---|
 | Google Antigravity | `uvx antigravity-studio install-plugin --target antigravity` (then restart Antigravity) |
-| Gemini app (Mac) | `uvx antigravity-studio install-plugin --target gemini-app` (prints Name, Command and the Skill to paste) |
+| Gemini app (Mac) | `uvx antigravity-studio install-plugin --target gemini-app` (prints Name, Description, Command and the Skill to paste) |
 | Claude Code | `uvx antigravity-studio install-plugin --target claude-code` (prints one `claude mcp add` command) |
 | All of them | `uvx antigravity-studio install-plugin --target all` |
+
+For the Gemini app, read all printed steps back in order and make sure the user does the last two: switch the
+**Chat | Task** switch under the message box to **Task** (or press **⌘.**), because Chat mode is cloud-only and never
+loads Local MCP tools, and attach the project folder with the **Folders** chip. Only then ask Gemini to run
+`studio_doctor`. Full guide: `docs/gemini-app.md`.
 
 Optional companion skills for motion graphics and motion websites:
 

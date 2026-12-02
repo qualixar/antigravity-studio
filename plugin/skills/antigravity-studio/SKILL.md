@@ -21,6 +21,9 @@ gate reports), never in chat memory. Always read it back from the tools before c
 ## Every session
 
 1. `studio_doctor` first. If ffmpeg is missing, stop and give the user the install hint it returns.
+   If no `studio_*` tools are available and you are running in the Gemini app on a Mac, you are most
+   likely in Chat mode, which is cloud-only. Tell the user to switch the Chat | Task switch under the
+   message box to Task (or press ⌘.), attach their project folder with the Folders chip, and ask again.
 2. After the user downloads from Flow, Flow Music, Genie or Stitch, call `studio_watch_downloads`
    (copies, never moves; verifies with ffprobe; writes receipts), then bind files to shots with
    `studio_ingest_downloads`.
