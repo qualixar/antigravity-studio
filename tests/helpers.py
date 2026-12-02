@@ -13,6 +13,9 @@ from antigravity_studio.hashing import read_json, write_json_atomic
 from antigravity_studio.hyperframes_engine import render_brand_reveal_video, render_endcard_video
 from antigravity_studio.manifest import write_starter_project
 from antigravity_studio.state import ingest_downloaded_file, record_receipt
+from antigravity_studio.toolpaths import ffmpeg_exe
+
+FFMPEG = ffmpeg_exe() or "ffmpeg"  # bundled FFmpeg, so tests pass on a clean machine
 
 
 def make_rich_motion_clip(
@@ -27,7 +30,7 @@ def make_rich_motion_clip(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
         [
-            "ffmpeg", "-y", "-v", "error",
+            FFMPEG, "-y", "-v", "error",
             "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate=30:duration={duration}",
             "-f", "lavfi", "-i", f"sine=frequency={freq}:sample_rate=48000:duration={duration}",
             "-af", "volume=-18dB",
@@ -47,7 +50,7 @@ def make_solid_clip(out_path: Path, *, duration: float, color: str) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
         [
-            "ffmpeg", "-y", "-v", "error",
+            FFMPEG, "-y", "-v", "error",
             "-f", "lavfi", "-i", f"color=c={color}:s=640x360:r=30:d={duration}",
             "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate=48000:duration={duration}",
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -66,7 +69,7 @@ def make_wav(out_path: Path, *, duration: float, gain_db: float = -16.0, freq: i
     out_path.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
         [
-            "ffmpeg", "-y", "-v", "error",
+            FFMPEG, "-y", "-v", "error",
             "-f", "lavfi", "-i", f"sine=frequency={freq}:sample_rate=48000:duration={duration}",
             "-af", f"volume={gain_db}dB",
             str(out_path),

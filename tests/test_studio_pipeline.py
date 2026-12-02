@@ -39,6 +39,7 @@ from antigravity_studio.state import (
     summarize_status,
 )
 from tests.helpers import (
+    FFMPEG,
     make_rich_motion_clip,
     make_solid_clip,
     make_textured_png,
@@ -346,7 +347,7 @@ def test_gate2_rejects_cast_palette_drift_swap(tmp_path: Path) -> None:
     shot1 = tmp_path / "shots" / "shot_01.mp4"
     res = subprocess.run(
         [
-            "ffmpeg", "-y", "-v", "error",
+            FFMPEG, "-y", "-v", "error",
             "-f", "lavfi", "-i", "color=c=0xF5FFFF:s=320x180:d=3.0:r=30",
             "-f", "lavfi", "-i", "sine=frequency=440:duration=3.0",
             "-vf", "drawbox=x='mod(t*60,260)':y=20:w=50:h=140:color=0x80D0FF:t=fill",
