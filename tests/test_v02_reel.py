@@ -12,13 +12,16 @@ from antigravity_studio.derived import derived_receipt_is_fresh, load_derived_re
 from antigravity_studio.media import measure_loudness, probe_media
 from antigravity_studio.reel import render_short_reel
 from antigravity_studio.state import load_state
+from antigravity_studio.toolpaths import ffmpeg_exe
 from tests.helpers import make_rich_motion_clip, make_wav
+
+FFMPEG = ffmpeg_exe() or "ffmpeg"  # bundled FFmpeg, so tests pass on a clean machine
 
 
 def _silent_clip(out: Path, duration: float) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=30:duration={duration}",
+        [FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=30:duration={duration}",
          "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)],
         capture_output=True, text=True, check=False,
     )
