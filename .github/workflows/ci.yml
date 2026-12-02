@@ -35,10 +35,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: System FFmpeg for test fixtures (the package itself bundles one)
+      - name: Platform libraries (FFmpeg itself is bundled with the package)
+        timeout-minutes: 3
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update && sudo apt-get install -y ffmpeg libfribidi0
+            # No `apt-get update` (Ubuntu mirrors have hung CI twice); FriBiDi is only needed for the Hindi caption tests.
+            sudo apt-get install -y --no-install-recommends libfribidi0 || echo 'libfribidi0 not installed'
           elif [ "$RUNNER_OS" = "macOS" ]; then
             brew install ffmpeg fribidi
           else
