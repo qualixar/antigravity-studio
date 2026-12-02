@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.2.1] - 2026-12-03
+
+### Changed
+- The npm package now ships the full product README (diagrams, install guide for every host, docs links), so the
+  npm page matches GitHub and PyPI. A test keeps `npm/README.md` identical to the main README.
+- No code changes; the Python package and npm launcher behave exactly as in 0.2.0.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

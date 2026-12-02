@@ -11,4 +11,4 @@ From a clone of the repository, with the Antigravity CLI:
     agy plugin validate --strict ./plugin
     agy plugin install ./plugin
 
-The bundled mcp_config.json starts the server with uvx --from antigravity-studio==0.2.0 agstudio mcp.
+The bundled mcp_config.json starts the server with uvx, pinned to the matching antigravity-studio release.

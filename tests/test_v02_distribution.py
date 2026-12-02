@@ -39,7 +39,7 @@ def test_versions_are_in_lockstep() -> None:
     npm = json.loads((REPO / "npm" / "package.json").read_text())["version"]
     mcp_args = json.loads((REPO / "plugin" / "mcp_config.json").read_text())["mcpServers"]["studio"]["args"]
     server = json.loads((REPO / "server.json").read_text())["version"]
-    assert py == plugin == npm == server == __version__ == "0.2.0"
+    assert py == plugin == npm == server == __version__ == "0.2.1"
     assert f"antigravity-studio=={py}" in mcp_args
 
 
@@ -168,3 +168,8 @@ def test_mcp_registry_metadata_is_valid_and_consistent() -> None:
     name = server["name"]
     assert f"mcp-name: {name} " in (REPO / "README.md").read_text()  # PyPI ownership proof
     assert json.loads((REPO / "npm" / "package.json").read_text())["mcpName"] == name  # npm ownership proof
+
+
+def test_npm_readme_is_the_full_product_readme() -> None:
+    """The npm page must show the same README as GitHub and PyPI (no thin launcher README)."""
+    assert (REPO / "npm" / "README.md").read_text() == (REPO / "README.md").read_text()
