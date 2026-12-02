@@ -1,6 +1,6 @@
 # Movie engine
 
-![Movie pipeline](diagrams/movie-pipeline.svg)
+![Movie pipeline](diagrams/movie-pipeline.png)
 
 ## Commands
 

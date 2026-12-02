@@ -3,6 +3,28 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.2.3] - 2026-12-03
+
+### Fixed
+- **Plugin upgrades no longer break Antigravity.** Earlier versions kept the previous plugin as
+  `antigravity-studio.bak-<timestamp>` inside `~/.gemini/config/plugins/`. Antigravity loads every folder there that
+  has a `plugin.json`, so after an upgrade it mounted the stale backup as a second `studio` MCP server. Backups now go
+  to the sibling folder `~/.gemini/config/plugins-backups/` with collision-free names, the install is staged there too,
+  and any old `.bak-*` folders left inside `plugins/` are moved out automatically on the next install.
+- **Sandboxed hosts get clean answers instead of crashes.** Inside the Gemini app's Task mode, macOS can refuse file
+  and process probes with `Operation not permitted`. `studio_doctor` and `studio_record_control` now catch these, still
+  return structured JSON, and say which probes were blocked and how to allow them.
+
+### Changed
+- CI: pull requests run one fast lane (Linux, Python 3.12); the full macOS, Windows and Linux matrix runs on `main`,
+  on manual runs and on PRs labelled `full-ci`. Newer pushes cancel older runs, uv downloads are cached, and every
+  job has a 15-minute limit.
+
+### Documentation
+- The README now shows the launch video, the Episode 1 walkthrough and the workflow GIFs in a "See it work" section,
+  and the architecture, reliability-gate and movie-pipeline diagrams are redrawn to match the project banner
+  (sources in `docs/diagrams/src/`).
+
 ## [0.2.2] - 2026-12-03
 
 ### Fixed

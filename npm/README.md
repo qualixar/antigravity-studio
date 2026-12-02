@@ -28,7 +28,7 @@
   <a href="#movie-engine-agstudio-movie">Movie engine</a> ·
   <a href="#shorts--reels">Shorts</a> ·
   <a href="#all-22-mcp-tools">All tools</a> ·
-  <a href="https://youtu.be/DeZQVBWT-8I">Episode 1 (YouTube)</a> ·
+  <a href="#see-it-work">Watch</a> ·
   <a href="https://github.com/qualixar/antigravity-studio/tree/main/docs">Docs</a> ·
   <a href="https://qualixar.com/products/antigravity-studio">Product page</a>
 </p>
@@ -51,6 +51,34 @@ hashes every artifact, and checks the result mechanically. This is AI Reliabilit
 the agent never grades its own homework.
 
 <p align="center"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/docs/diagrams/architecture.png" alt="Antigravity Studio architecture: hosts, MCP server, engines, reliability layer, local media and Google tools" width="100%"></p>
+
+## See it work
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-launch-1080p60.mp4"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/launch-demo.webp" width="100%" alt="54-second launch video: one brief, Google's creative tools, one finished commercial"></a><br>
+      <b><a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-launch-1080p60.mp4">&#9654; Launch video (54 s, 1080p60)</a></b><br>
+      <sub>One brief in, a finished commercial out &middot; <a href="https://github.com/qualixar/antigravity-studio/releases/download/v0.1.0/antigravity-studio-launch-720p.mp4">720p</a></sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://youtu.be/DeZQVBWT-8I"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/yt-ep1-thumb.png" width="100%" alt="Episode 1 on YouTube: Google Antigravity turned one brief into a 60-second ad"></a><br>
+      <b><a href="https://youtu.be/DeZQVBWT-8I">&#9654; Episode 1 on YouTube (8m48s)</a></b><br>
+      <sub>The full live run, step by step</sub>
+    </td>
+  </tr>
+</table>
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-pomelli-handsfree.gif" width="100%" alt="Pomelli studio stills driven from Antigravity"><br><sub><b>1.</b> Studio product stills (Pomelli)</sub></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-flow-cast-lock.gif" width="100%" alt="Cast lock and multi-era shots in Google Flow"><br><sub><b>2.</b> Cast lock and multi-era shots (Flow)</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-genie4-3d.gif" width="100%" alt="Explorable 3D store in Project Genie"><br><sub><b>3.</b> Explorable 3D world (Genie)</sub></td>
+    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-kairo-commercial.gif" width="100%" alt="Final commercial assembled locally"><br><sub><b>4.</b> Local edit, mix and master, then the 7 gates</sub></td>
+  </tr>
+</table>
 
 ## Install in one minute
 
@@ -248,21 +276,6 @@ verification. It does **not** recognise faces (Gate 2 measures continuity and pa
 judge by eye), it does not clear rights (Gate 7 is a pre-flight scan), and it does not generate video itself.
 Generation happens in Google's tools under your own account and plan.
 
-## Live workflow (Episode 1)
-
-<table align="center">
-  <tr>
-    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-pomelli-handsfree.gif" width="420" alt="Pomelli studio stills driven from Antigravity"><br><sub>Studio product stills (Pomelli)</sub></td>
-    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-flow-cast-lock.gif" width="420" alt="Cast lock and multi-era shots in Google Flow"><br><sub>Cast lock and multi-era shots (Flow)</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-genie4-3d.gif" width="420" alt="Explorable 3D store in Project Genie"><br><sub>Explorable 3D world (Genie)</sub></td>
-    <td align="center" width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/demos/demo-kairo-commercial.gif" width="420" alt="Final commercial assembled locally"><br><sub>Local edit, mix and master</sub></td>
-  </tr>
-</table>
-
-<p align="center"><a href="https://youtu.be/DeZQVBWT-8I"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/yt-ep1-thumb.png" width="480" alt="Episode 1 walkthrough on YouTube"></a><br><b><a href="https://youtu.be/DeZQVBWT-8I">Watch the 8m48s Episode 1 walkthrough</a></b></p>
-
 ## Documentation
 
 | Guide | |
@@ -306,18 +319,12 @@ run `agstudio movie validate`.
 ```bash
 git clone https://github.com/qualixar/antigravity-studio && cd antigravity-studio
 uv sync --extra dev
-uv run pytest            # 69 tests incl. real FFmpeg renders, MCP stdio and the npm launcher
+uv run pytest            # 87 tests incl. real FFmpeg renders, MCP stdio and the npm launcher
 uv run ruff check src tests
 node npm/bin/antigravity-studio.js doctor --json
 ```
 
 Contributions are welcome: read [CONTRIBUTING.md](https://github.com/qualixar/antigravity-studio/blob/main/CONTRIBUTING.md) first.
-
-## Star history
-
-<p align="center">
-  <a href="https://star-history.com/#qualixar/antigravity-studio&Date"><img src="https://api.star-history.com/svg?repos=qualixar/antigravity-studio&type=Date" alt="Star history of qualixar/antigravity-studio" width="600"></a>
-</p>
 
 <p align="center">
   <b>Found it useful? <a href="https://github.com/qualixar/antigravity-studio">Star qualixar/antigravity-studio</a></b> and subscribe on
