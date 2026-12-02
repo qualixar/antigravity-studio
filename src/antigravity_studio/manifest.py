@@ -45,7 +45,11 @@ def validate_against_schema(payload: Any, schema_filename: str) -> list[str]:
 
 
 def _normalize_rel_path(rel_path: str) -> str:
-    return Path(rel_path).as_posix().lstrip("./")
+    """Drop only literal leading './' segments (str.lstrip('./') would turn '../x' into 'x')."""
+    norm = Path(rel_path).as_posix()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return norm
 
 
 def validate_manifest(manifest: Any) -> dict[str, Any]:

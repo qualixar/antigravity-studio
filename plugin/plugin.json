@@ -1,0 +1,18 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "antigravity-studio",
+  "displayName": "Antigravity Studio",
+  "version": "0.2.0",
+  "description": "Verified AI film, movie and Shorts studio: Google Flow, Flow Music, Genie, Stitch and NotebookLM orchestration with 7 fail-closed reliability gates, a multi-character movie engine, a 9:16 reel engine and a YPP copyright gate.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Start a new Rudra Monsoon Vigilante movie project in ~/Movies/rudra",
+    "Turn my Flow avatar clip into a 9:16 Short with Hindi and English captions",
+    "Check my project for copyright problems before I upload to YouTube"
+  ],
+  "author": { "name": "Qualixar", "url": "https://qualixar.com" },
+  "homepage": "https://github.com/qualixar/antigravity-studio",
+  "repository": "https://github.com/qualixar/antigravity-studio",
+  "license": "MIT",
+  "keywords": ["video", "film", "google-flow", "mcp", "shorts", "youtube", "ai-reliability-engineering"]
+}

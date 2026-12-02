@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use Antigravity Studio, please cite it as below."
+type: software
+title: "Antigravity Studio"
+abstract: "A verified AI film, movie and Shorts studio for Google Antigravity, the Gemini app and Claude Code: an MCP server and CLI that orchestrate Google Flow, Flow Music, Genie, Stitch and NotebookLM, render locally with FFmpeg and HyperFrames, and pass every deliverable through 7 fail-closed reliability gates, including a copyright and originality gate."
+authors:
+  - family-names: "Bhardwaj"
+    given-names: "Varun Pratap"
+    affiliation: "Qualixar"
+version: "0.2.0"
+date-released: "2026-12-03"
+license: MIT
+url: "https://github.com/qualixar/antigravity-studio"
+repository-code: "https://github.com/qualixar/antigravity-studio"
+keywords:
+  - "AI reliability engineering"
+  - "AI video"
+  - "model context protocol"
+  - "Google Antigravity"
+  - "Gemini"
+  - "fail-closed verification"

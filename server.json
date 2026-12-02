@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.qualixar/antigravity-studio",
+  "description": "Verified AI film, movie and Shorts studio: Flow/Genie/Stitch intake, FFmpeg mastering, 7 gates",
+  "repository": {
+    "url": "https://github.com/qualixar/antigravity-studio",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "antigravity-studio",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "runtimeHint": "uvx"
+    },
+    {
+      "registryType": "npm",
+      "identifier": "@qualixar/antigravity-studio",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "runtimeHint": "npx"
+    }
+  ],
+  "title": "Antigravity Studio"
+}

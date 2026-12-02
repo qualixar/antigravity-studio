@@ -1,4 +1,7 @@
-"""Single stdio MCP server exposing 14 typed, fail-closed Antigravity Studio tools."""
+"""Single stdio MCP server exposing 22 typed, fail-closed Antigravity Studio tools.
+
+stdout belongs to the JSON-RPC stream: nothing in this module (or anything it imports) may print.
+"""
 
 from __future__ import annotations
 
@@ -9,12 +12,18 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from antigravity_studio.doctor import run_doctor
+from antigravity_studio.downloads import watch_downloads
+from antigravity_studio.export import export_desktop
 from antigravity_studio.gates import run_all_gates, run_cast_drift_gate
 from antigravity_studio.hashing import read_json
 from antigravity_studio.hyperframes_engine import render_brand_reveal_video, render_endcard_video
 from antigravity_studio.manifest import validate_manifest, write_starter_project
 from antigravity_studio.media import master_commercial
+from antigravity_studio.movie import movie_status, run_movie_cast_check, write_movie_project
+from antigravity_studio.movie_mix import movie_mix
+from antigravity_studio.originality import verify_copyright
 from antigravity_studio.recordly import control_recordly
+from antigravity_studio.reel import render_short_reel
 from antigravity_studio.state import (
     compute_next_step,
     ingest_downloaded_file,
@@ -27,10 +36,12 @@ from antigravity_studio.state import (
 mcp = MCPServer(
     "antigravity-studio",
     instructions=(
-        "Zero-drift production studio orchestrator for Google Antigravity and the Google AI Creative Ecosystem "
-        "(NotebookLM, Pomelli, Stitch, Flow, Flow Music, Genie 4, HyperFrames, and 6 Reliability Gates). "
-        "Supports Director Mode (default, pauses after each artifact for user approval/creative direction) "
-        "and Autopilot Mode (end-to-end). Always call studio_next_step to follow the deterministic state machine."
+        "Verified AI film, movie and Shorts studio for Google Antigravity, Gemini and Claude "
+        "(NotebookLM, Pomelli, Stitch, Flow, Flow Music, Genie, HyperFrames, FFmpeg, 7 Reliability Gates). "
+        "Brand films: studio_init then loop studio_next_step (Director Mode pauses for approval). "
+        "Movies: studio_movie_init, studio_movie_status, studio_movie_cast_check, studio_movie_mix. "
+        "Shorts: studio_render_short_reel. Intake: studio_watch_downloads. Always run "
+        "studio_verify_copyright before studio_export_desktop. Never report success on a failed gate."
     ),
 )
 
@@ -203,6 +214,111 @@ def studio_set_mode(project_dir: str, execution_mode: str) -> dict[str, Any]:
 def studio_record_control(action: str = "status") -> dict[str, Any]:
     """Control macOS Recordly.app cleanly (action: status | open | toggle)."""
     return control_recordly(action)
+
+
+@mcp.tool()
+def studio_verify_copyright(project_dir: str) -> dict[str, Any]:
+    """Gate 7: fail-closed scan of manifests, prompts, titles, dialogue and audio receipts for franchise IP
+    (Batman, Marvel, Spider-Man, Disney, Star Wars, ...) and unlicensed music. Not legal clearance."""
+    return verify_copyright(Path(project_dir).expanduser())
+
+
+@mcp.tool()
+def studio_watch_downloads(
+    project_dir: str,
+    downloads_dir: str | None = None,
+    since_hours: float = 24.0,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Copy new Flow .mp4, Flow Music audio, Genie clips and Stitch exports from ~/Downloads into assets/,
+    ffprobe-verified with SHA-256 receipts. Never moves or deletes the user's files. Idempotent."""
+    return watch_downloads(
+        Path(project_dir).expanduser(), downloads_dir=downloads_dir, since_hours=since_hours, dry_run=dry_run
+    )
+
+
+@mcp.tool()
+def studio_export_desktop(
+    project_dir: str,
+    master_rel: str | None = None,
+    thumbnail_rel: str | None = None,
+    dest_root: str | None = None,
+    overwrite: bool = False,
+    allow_unverified: bool = False,
+) -> dict[str, Any]:
+    """Package a VERIFIED master (gates.json or fresh receipt + Gate 7) with thumbnail, .srt captions,
+    SEO.md and PACKAGE.json into ~/Desktop/<project_id>-Launch-Package/. Refuses unverified masters."""
+    return export_desktop(
+        Path(project_dir).expanduser(),
+        dest_root=dest_root,
+        master_rel=master_rel,
+        thumbnail_rel=thumbnail_rel,
+        overwrite=overwrite,
+        allow_unverified=allow_unverified,
+    )
+
+
+@mcp.tool()
+def studio_render_short_reel(
+    project_dir: str,
+    avatar_rel: str,
+    top_rel: str | None = None,
+    captions_rel: str | None = None,
+    music_rel: str | None = None,
+    output_rel: str = "exports/reel_9x16.mp4",
+    tail_sec: float = 3.5,
+    target_lufs: float = -13.0,
+) -> dict[str, Any]:
+    """Render a 1080x1920 60 fps Short/Reel: avatar bottom (native voice kept, never stretched), motion
+    graphics top, UI-safe burned-in captions (Hindi shaped), ducked music, two-pass -13 LUFS."""
+    return render_short_reel(
+        Path(project_dir).expanduser(),
+        avatar_rel=avatar_rel,
+        top_rel=top_rel,
+        captions_rel=captions_rel,
+        music_rel=music_rel,
+        output_rel=output_rel,
+        tail_sec=tail_sec,
+        target_lufs=target_lufs,
+    )
+
+
+@mcp.tool()
+def studio_movie_init(
+    project_dir: str,
+    project_id: str | None = None,
+    template: str = "rudra-monsoon-vigilante",
+    format: str = "long",
+    force: bool = False,
+) -> dict[str, Any]:
+    """Scaffold a multi-character movie (Cast Vault of 2-6 locked characters, scenes, up to 30 shots,
+    en-IN + Hindi dialogue) from the original Rudra template, plus a copy-paste PROMPTS.md."""
+    return write_movie_project(
+        Path(project_dir).expanduser(), project_id=project_id, template=template, fmt=format, force=force
+    )
+
+
+@mcp.tool()
+def studio_movie_status(project_dir: str) -> dict[str, Any]:
+    """Report Cast Vault refs, SHA-256-verified shots, missing music stems, and the next concrete action."""
+    return movie_status(Path(project_dir).expanduser())
+
+
+@mcp.tool()
+def studio_movie_cast_check(project_dir: str) -> dict[str, Any]:
+    """Gate 2 for movies: per-character drift contact strips and palette coherence across every shot."""
+    return run_movie_cast_check(Path(project_dir).expanduser())
+
+
+@mcp.tool()
+def studio_movie_mix(
+    project_dir: str,
+    format: str | None = None,
+    output_rel: str = "exports/movie_master.mp4",
+) -> dict[str, Any]:
+    """Stitch verified shots + character dialogue + SFX + sidechain-ducked Flow Music stems + visual tail;
+    master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions."""
+    return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel)
 
 
 def run_mcp_server() -> None:

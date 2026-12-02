@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#F59E0B"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="430" rx="18" fill="#14151E"/>
+  <text x="40" y="50" fill="#F9FAFB" font-size="24" font-weight="700">Movie pipeline (agstudio movie)</text>
+  <text x="40" y="76" fill="#9CA3AF" font-size="14">Every arrow is a checked hand-off. Nothing moves forward on an unverified file.</text>
+
+  <g font-size="14" fill="#E5E7EB" font-weight="600" text-anchor="middle">
+    <rect x="40" y="110" width="200" height="110" rx="12" fill="#1E2030" stroke="#3B82F6" stroke-width="1.5"/>
+    <text x="140" y="140">1 · movie init</text>
+    <text x="140" y="164" fill="#9CA3AF" font-size="12" font-weight="400">original template</text>
+    <text x="140" y="182" fill="#9CA3AF" font-size="12" font-weight="400">movie.manifest.json</text>
+    <text x="140" y="200" fill="#9CA3AF" font-size="12" font-weight="400">PROMPTS.md</text>
+
+    <rect x="280" y="110" width="200" height="110" rx="12" fill="#1E2030" stroke="#3B82F6" stroke-width="1.5"/>
+    <text x="380" y="140">2 · Generate</text>
+    <text x="380" y="164" fill="#9CA3AF" font-size="12" font-weight="400">Flow: posters, shots</text>
+    <text x="380" y="182" fill="#9CA3AF" font-size="12" font-weight="400">Flow Music: score</text>
+    <text x="380" y="200" fill="#9CA3AF" font-size="12" font-weight="400">in your browser</text>
+
+    <rect x="520" y="110" width="200" height="110" rx="12" fill="#1E2030" stroke="#3B82F6" stroke-width="1.5"/>
+    <text x="620" y="140">3 · Intake + ingest</text>
+    <text x="620" y="164" fill="#9CA3AF" font-size="12" font-weight="400">watch-downloads</text>
+    <text x="620" y="182" fill="#9CA3AF" font-size="12" font-weight="400">decode check</text>
+    <text x="620" y="200" fill="#9CA3AF" font-size="12" font-weight="400">SHA-256 receipt per shot</text>
+
+    <rect x="760" y="110" width="200" height="110" rx="12" fill="#1B2A1F" stroke="#22C55E" stroke-width="1.5"/>
+    <text x="860" y="140">4 · cast-check</text>
+    <text x="860" y="164" fill="#9CA3AF" font-size="12" font-weight="400">per-character strips</text>
+    <text x="860" y="182" fill="#9CA3AF" font-size="12" font-weight="400">flat-frame + continuity</text>
+    <text x="860" y="200" fill="#9CA3AF" font-size="12" font-weight="400">palette coherence</text>
+
+    <rect x="1000" y="110" width="160" height="110" rx="12" fill="#1E2030" stroke="#3B82F6" stroke-width="1.5"/>
+    <text x="1080" y="140">5 · mix</text>
+    <text x="1080" y="164" fill="#9CA3AF" font-size="12" font-weight="400">see buses below</text>
+    <text x="1080" y="182" fill="#9CA3AF" font-size="12" font-weight="400">+ visual tail</text>
+    <text x="1080" y="200" fill="#9CA3AF" font-size="12" font-weight="400">.srt per language</text>
+  </g>
+  <g stroke="#F59E0B" stroke-width="2" marker-end="url(#a)">
+    <line x1="242" y1="165" x2="276" y2="165"/>
+    <line x1="482" y1="165" x2="516" y2="165"/>
+    <line x1="722" y1="165" x2="756" y2="165"/>
+    <line x1="962" y1="165" x2="996" y2="165"/>
+  </g>
+
+  <text x="40" y="268" fill="#F59E0B" font-size="13" font-weight="700" letter-spacing="1.5">MIX BUSES</text>
+  <g font-size="13" fill="#E5E7EB">
+    <rect x="40" y="282" width="340" height="100" rx="12" fill="#1E2030" stroke="#374151"/>
+    <text x="60" y="308" font-weight="600">Dialogue bus</text>
+    <text x="60" y="330" fill="#9CA3AF">native lip-synced shot audio (never muted)</text>
+    <text x="60" y="350" fill="#9CA3AF">+ external lines placed at shot start + offset</text>
+    <text x="60" y="370" fill="#9CA3AF">drives the sidechain key</text>
+
+    <rect x="400" y="282" width="340" height="100" rx="12" fill="#1E2030" stroke="#374151"/>
+    <text x="420" y="308" font-weight="600">Music bus</text>
+    <text x="420" y="330" fill="#9CA3AF">licensed Flow Music stems, looped to length</text>
+    <text x="420" y="350" fill="#9CA3AF">sidechain-ducked under dialogue</text>
+    <text x="420" y="370" fill="#9CA3AF">3 s fade into the visual tail</text>
+
+    <rect x="760" y="282" width="400" height="100" rx="12" fill="#1B2A1F" stroke="#22C55E" stroke-width="1.5"/>
+    <text x="780" y="308" font-weight="600">Master and verify</text>
+    <text x="780" y="330" fill="#9CA3AF">32-bit float premix · two-pass EBU R128</text>
+    <text x="780" y="350" fill="#9CA3AF">-14 LUFS long / -13 LUFS short · -1 dBTP</text>
+    <text x="780" y="370" fill="#9CA3AF">duration, resolution, audible dialogue · Gate 7</text>
+  </g>
+</svg>

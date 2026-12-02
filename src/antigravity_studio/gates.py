@@ -1,4 +1,4 @@
-"""Six independent, fail-closed mechanical reliability gates bound to SHA-256 fingerprints."""
+"""Seven independent, fail-closed mechanical reliability gates bound to SHA-256 fingerprints."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from antigravity_studio.media import (
     measure_loudness,
     probe_media,
 )
+from antigravity_studio.originality import verify_copyright
 from antigravity_studio.state import (
     artifact_valid_on_disk,
     compute_input_fingerprint,
@@ -268,7 +269,7 @@ def run_cast_drift_gate(project_dir: Path, shot_id: str | None = None) -> dict[s
 
 
 def run_all_gates(project_dir: Path, *, master_rel: str = "exports/master.mp4") -> dict[str, Any]:
-    """Run all 6 fail-closed reliability gates under project lock and bind exports/gates.json to SHA-256."""
+    """Run all 7 fail-closed reliability gates under project lock and bind exports/gates.json to SHA-256."""
     with project_lock(project_dir):
         return _run_all_gates_locked(project_dir, master_rel=master_rel)
 
@@ -305,6 +306,9 @@ def _run_all_gates_locked(project_dir: Path, *, master_rel: str = "exports/maste
             "error": "Gate 1 failed; fix studio.manifest.json before verifying media.",
             "issues": g1_res["issues"],
         }
+
+    # Gate 7 is computed early so the evidence sheet badge reflects it; it is reported last.
+    g7_res = verify_copyright(project_dir)
 
     # Gate 2: Cast & Prop Drift Gate
     gates.append(run_cast_drift_gate(project_dir))
@@ -519,7 +523,7 @@ def _run_all_gates_locked(project_dir: Path, *, master_rel: str = "exports/maste
         header_h = 64
         canvas = Image.new("RGB", (cols * tw, header_h + rows * (th + 30)), "#121214")
         draw = ImageDraw.Draw(canvas)
-        overall_with_sheet = all(g["passed"] for g in gates) and len(sheet_issues) == 0
+        overall_with_sheet = all(g["passed"] for g in gates) and bool(g7_res["passed"]) and len(sheet_issues) == 0
         badge = "PASS" if overall_with_sheet else "FAIL"
         badge_color = "#00D4AA" if overall_with_sheet else "#FF5A5F"
         safe_title = sanitize_pil_banner_text(manifest["title"])
@@ -561,10 +565,12 @@ def _run_all_gates_locked(project_dir: Path, *, master_rel: str = "exports/maste
         }
     )
 
+    gates.append(g7_res)
+
     overall_pass = all(g["passed"] for g in gates)
     fingerprint = compute_input_fingerprint(project_dir, master_rel=master_rel)
     report = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "verifier_version": VERIFIER_VERSION,
         "project_id": manifest["project_id"],
         "input_fingerprint": fingerprint,

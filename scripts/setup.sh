@@ -3,7 +3,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-echo "▶ Setting up Antigravity Studio (v0.1.0) from $REPO_ROOT"
+echo "▶ Setting up Antigravity Studio (v0.2.0) from $REPO_ROOT"
 
 if ! command -v uv >/dev/null 2>&1; then
   echo "✗ uv is required. Install from https://docs.astral.sh/uv/"

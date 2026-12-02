@@ -1,0 +1,11 @@
+name: Feature or integration
+description: Propose a new tool, template, gate or Google Labs integration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: What you are trying to make, description: The film, Short or workflow, and where the studio falls short today. }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Proposal, description: "For an integration, link the tool's official API or MCP documentation." }

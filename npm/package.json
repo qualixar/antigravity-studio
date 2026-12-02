@@ -1,0 +1,44 @@
+{
+  "name": "@qualixar/antigravity-studio",
+  "version": "0.2.0",
+  "description": "Verified AI film, movie and Shorts studio for Google Antigravity, the Gemini app and Claude: MCP server + CLI with 7 fail-closed reliability gates. Thin launcher for the antigravity-studio Python package.",
+  "mcpName": "io.github.qualixar/antigravity-studio",
+  "bin": {
+    "antigravity-studio": "bin/antigravity-studio.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "author": "Qualixar (https://qualixar.com)",
+  "homepage": "https://github.com/qualixar/antigravity-studio#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qualixar/antigravity-studio.git",
+    "directory": "npm"
+  },
+  "bugs": {
+    "url": "https://github.com/qualixar/antigravity-studio/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "antigravity",
+    "gemini",
+    "claude-code",
+    "google-flow",
+    "veo",
+    "youtube-shorts",
+    "ai-video",
+    "ai-film",
+    "ai-reliability-engineering"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
