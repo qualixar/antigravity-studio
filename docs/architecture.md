@@ -51,7 +51,7 @@ to its destination and validates it before the rename.
 
 | Module | Responsibility |
 |---|---|
-| `mcp_server.py`, `cli.py` | The 78 MCP tools and the matching CLI commands |
+| `mcp_server.py`, `cli.py` | The 81 MCP tools and the matching CLI commands |
 | `manifest.py`, `movie_manifest.py`, `contracts/` | Schemas and semantic validation for brand films and movies |
 | `state.py`, `provenance.py`, `scheduler.py`, `reviews.py` | Receipts, fingerprints, the next-step state machine, Director Mode reviews |
 | `gates.py`, `originality.py` | Gates 1–6 and Gate 7 |

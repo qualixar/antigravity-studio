@@ -15,8 +15,11 @@ param(
 )
 
 # Pinned versions. Override from the environment, e.g. $env:AGSTUDIO_VERSION = "0.3.1"
-$AgstudioVersion = if ($env:AGSTUDIO_VERSION) { $env:AGSTUDIO_VERSION } else { "0.3.0" }
+$AgstudioVersion = if ($env:AGSTUDIO_VERSION) { $env:AGSTUDIO_VERSION } else { "0.3.1" }
 $UvVersion = if ($env:UV_VERSION) { $env:UV_VERSION } else { "0.13.12" }
+# Right after a release PyPI can take a minute to show the new version everywhere: retry a few times.
+$InstallTries = if ($env:AGSTUDIO_INSTALL_TRIES) { $env:AGSTUDIO_INSTALL_TRIES } else { "5" }
+$InstallWait = if ($env:AGSTUDIO_INSTALL_WAIT) { $env:AGSTUDIO_INSTALL_WAIT } else { "20" }
 
 $ErrorActionPreference = "Stop"
 $failed = $false
@@ -58,7 +61,7 @@ function Find-Uv {
 try {
     # Reject odd version strings before they reach a URL or a command line.
     if ($AgstudioVersion -notmatch '^[0-9A-Za-z.+!-]+$' -or $UvVersion -notmatch '^[0-9A-Za-z.+!-]+$') {
-        Stop-Install "AGSTUDIO_VERSION or UV_VERSION has unexpected characters." "remove them, or set plain versions such as 0.3.0."
+        Stop-Install "AGSTUDIO_VERSION or UV_VERSION has unexpected characters." "remove them, or set plain versions such as 0.3.1."
     }
     # Windows PowerShell 5.1 may not offer TLS 1.2 by default; downloads need it.
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
@@ -95,9 +98,25 @@ try {
     Write-Host ""
     Write-Host "Step 2 of 3: installing Antigravity Studio $AgstudioVersion..."
     Write-Host "  (If you have no Python 3.12, uv downloads one just for this tool. Nothing else changes.)"
-    $code = Invoke-Native $uv @("tool", "install", "--python", "3.12", "--force", "antigravity-studio==$AgstudioVersion")
+    if (($InstallTries -notmatch '^[0-9]+$') -or ($InstallWait -notmatch '^[0-9]+$')) {
+        Stop-Install "AGSTUDIO_INSTALL_TRIES or AGSTUDIO_INSTALL_WAIT is not a whole number." "remove them, or set plain numbers such as 5 and 20."
+    }
+    $tries = [int]$InstallTries
+    $code = 1
+    for ($try = 1; $try -le $tries; $try++) {
+        # After the first try, --refresh makes uv ask PyPI again instead of trusting its cached index.
+        $installArgs = @("tool", "install", "--python", "3.12", "--force")
+        if ($try -gt 1) { $installArgs += "--refresh" }
+        $code = Invoke-Native $uv ($installArgs + @("antigravity-studio==$AgstudioVersion"))
+        if ($code -eq 0) { break }
+        if ($try -lt $tries) {
+            Write-Host "  PyPI may still be publishing version $AgstudioVersion (this can take a minute after a release)."
+            Write-Host "  Trying again in $InstallWait seconds (attempt $($try + 1) of $tries)..."
+            Start-Sleep -Seconds ([int]$InstallWait)
+        }
+    }
     if ($code -ne 0) {
-        Stop-Install "uv could not install antigravity-studio $AgstudioVersion." "check your internet connection, then run this installer again."
+        Stop-Install "uv could not install antigravity-studio $AgstudioVersion after $tries tries." "check your internet connection, wait a few minutes, then run this installer again."
     }
 
     # Make sure the tool folder is on PATH for new terminals too (safe to repeat).

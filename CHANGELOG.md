@@ -3,6 +3,34 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.3.1] - 2026-12-03
+
+### Added
+- **Half-price keyframes with the Gemini Batch API.** `storyboard batch` sends keyframes as one Batch API job
+  (50% of the normal image price), `storyboard collect` writes the pictures, runs Gate 2A on every candidate and
+  keeps the best, and `storyboard cancel-batch` stops a job (three new MCP tools, 81 in all). Each image is
+  reserved against the budget before sending; a job Google already accepted is recorded in the operation ledger,
+  so a second run or a crash never pays twice; an image that never comes back gets its money back. Large batches
+  are split under Google's 20 MB inline limit, and results arriving inline or as a file are both read.
+- **Installers wait out PyPI's publishing lag.** `install.sh` and `install.ps1` retry the install up to five times,
+  20 seconds apart, with `--refresh`, and say that PyPI may still be publishing the new version.
+
+### Fixed
+- **Vertical films get vertical pictures.** Keyframes, Lane K clips, hand-offs and Flow now use the film's frame
+  shape (9:16 for a short) instead of always 16:9.
+- **Flow lane, found by running it live on a signed-in Chrome:** a closed tab no longer stops every command (the
+  studio rebinds to the Flow tab); the selftest works from Flow's home page (it opens a project first) and takes
+  about 10 seconds instead of 50; a New project click Flow drops while still loading is repeated; menus left open
+  are closed first; clicks that land on a menu still sliding in are retried; the Flow tab is kept unthrottled;
+  `flow download` waits for a clip newer than the ones already in the Flow project (up to 5 minutes) and saves it
+  through Chrome's own download, because the browser helper cannot save files from an attached Chrome.
+
+### Verified live
+- Batch API on the real key: one keyframe in 157 s for $0.0168 (half of $0.0336), 1376x768, face matches the reference.
+- Flow on a signed-in studio Chrome through agent-browser: selftest from the home page in 10 s; five 4-second
+  720p clips filled and submitted with x1 (12 credits each) in 6 to 18 s per clip; a finished clip downloaded in
+  about 10 s (1280x720 H.264 + AAC, 4.03 s).
+
 ## [0.3.0] - 2026-12-03
 
 Cast Lock: the same face, outfit, product and place from the first frame to the last, with Google tools only.

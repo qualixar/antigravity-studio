@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "antigravity-studio"
-version = "0.3.0"
+version = "0.3.1"
 description = "Verified AI film, movie and Shorts studio for Google Antigravity, Gemini and Claude: MCP server + CLI + 7 fail-closed reliability gates over Google Flow, Flow Music, Genie, Stitch, HyperFrames and FFmpeg."
 readme = "README.md"
 license = { file = "LICENSE" }

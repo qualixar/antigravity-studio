@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import time
 from collections.abc import Callable
 from importlib import resources
@@ -24,6 +25,16 @@ from antigravity_studio.paths import user_data_dir
 
 SELECTORS_FILE = "flow_selectors.json"
 MIN_SUBMIT_SPACING_SEC = 20.0
+PAGE_READY_SEC = 30.0  # Flow is a single-page app: controls appear a few seconds after a navigation
+PAGE_POLL_SEC = 1.0
+NEW_PROJECT_TRIES = 3
+PAGE_SETTLE_SEC = 2.0
+COVERED_TRIES = 4
+DOWNLOAD_WAIT_SEC = 180.0
+DOWNLOAD_POLL_SEC = 1.0
+VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
+COVERED_WAIT_SEC = 0.7
+NEW_PROJECT_WAIT_SEC = 12.0
 LAST_SUBMIT_FILE = "flow-last-submit.json"
 QUALITIES = {"720p": "download_720p", "360p": "download_360p"}
 # Controls that are on screen as soon as a Flow project opens; the rest only appear after a clip exists.
@@ -65,11 +76,12 @@ def selectors_status(data: dict[str, Any]) -> dict[str, Any]:
 class FlowAdapter:
     def __init__(
         self, browser: AgentBrowser, selectors: dict[str, Any], *, sleep: Callable[[float], None] = time.sleep,
-        clock: Callable[[], float] = time.time, state_dir: Path | None = None,
+        clock: Callable[[], float] = time.time, state_dir: Path | None = None, download_dir: Path | None = None,
     ) -> None:
         self.browser, self.data = browser, selectors
         self._sleep, self._clock = sleep, clock
         self._state_dir = state_dir
+        self._download_dir = download_dir
 
     # ------------------------------------------------------------------ locators
 
@@ -113,17 +125,52 @@ class FlowAdapter:
         Pre-release review HIGH 10: opening flow_url every time left the user's project for Flow's home
         page, which has no prompt box.
         """
+        self.browser.keep_live()
         if url is None and "/project/" in self.browser.get_url():
             self.browser.guard("open")
+            self._wait_for_any(("prompt_box",))
             return
         self.browser.open(url or str(self.data.get("flow_url", "")))
         self.browser.guard("open")
-        if self._has("new_project") and not self.present("prompt_box"):
+        found = self._wait_for_any(("prompt_box", "new_project") if self._has("new_project") else ("prompt_box",))
+        if found == "new_project":
+            self._sleep(PAGE_SETTLE_SEC)  # let Flow wire its buttons, so the first click is not dropped
+            self._start_new_project()
+
+    def _start_new_project(self) -> None:
+        """Click New project until Flow opens one. Found live (3 Dec 2026): a click in the first second after the
+        home page draws is dropped (Flow has not wired its buttons yet), so re-click only when nothing opened."""
+        for _attempt in range(NEW_PROJECT_TRIES):
             self.browser.click(self.resolve("new_project"))
             self.browser.guard("new_project")
+            if self._wait_for_any(("prompt_box",), NEW_PROJECT_WAIT_SEC, project_url=True):
+                self._wait_for_any(("prompt_box",))
+                return
+
+    def _wait_for_any(self, names: tuple[str, ...], seconds: float = PAGE_READY_SEC,
+                      *, project_url: bool = False) -> str | None:
+        """The first of ``names`` on the page, waiting up to ``seconds`` (found live, 3 Dec 2026: Flow draws its
+        controls seconds after a navigation). With ``project_url`` a project address also counts ("project_url").
+        None when nothing appears; the caller's checks then name what is missing."""
+        deadline = self._clock() + seconds
+        while True:
+            for name in names:
+                if self.present(name):
+                    return name
+            if project_url and "/project/" in self.browser.get_url():
+                return "project_url"
+            if self._clock() >= deadline:
+                return None
+            self._sleep(PAGE_POLL_SEC)
 
     def _has(self, name: str) -> bool:
         return bool(self.data["selectors"].get(name))
+
+    def close_menus(self) -> None:
+        """Close any menu or popover left open (found live, 3 Dec 2026: a model menu left open by an earlier run
+        covered the settings, and every click landed on it). Escape twice: the menu, then the popover."""
+        for _ in range(2):
+            self.browser.press("Escape")
 
     def _ensure_settings(self) -> None:
         """Flow keeps mode, aspect, model, resolution, length and count in one popover behind a trigger."""
@@ -133,8 +180,21 @@ class FlowAdapter:
     def _choose(self, picker: str, option: str, value: str) -> None:
         self._ensure_settings()
         if self._has(picker):
-            self.browser.click(self.resolve(picker))
-        self.browser.click(self.resolve(option, value=value))
+            self.click_named(picker)
+        self.click_named(option, value=value)
+
+    def click_named(self, name: str, **fmt: str) -> None:
+        """Click a named control; when an opening menu still covers it, look it up again and retry.
+
+        Found live (3 Dec 2026): Flow's menus slide in, and a click in that moment lands on the overlay."""
+        for attempt in range(1, COVERED_TRIES + 1):
+            try:
+                self.browser.click(self.resolve(name, **fmt))
+                return
+            except StudioError as err:
+                if err.failure.code != "browser_covered" or attempt == COVERED_TRIES:
+                    raise
+                self._sleep(COVERED_WAIT_SEC)
 
     def set_mode(self, mode: str = "Video") -> None:
         """Image or Video generation."""
@@ -181,6 +241,7 @@ class FlowAdapter:
 
     def configure_video(self, *, model: str, aspect: str, seconds: int, resolution: str = "720p") -> None:
         """Every generation setting Flow needs for one clip, using only captured locators."""
+        self.close_menus()
         self.set_mode("Video")
         if self._has("reference_mode_option"):
             self.set_reference_mode("Ingredients")
@@ -246,6 +307,7 @@ class FlowAdapter:
     def submit(self, *, auto_submit: bool = False) -> dict[str, Any]:
         """Assisted (default): focus Generate and hand over to the human. auto_submit: click it, politely."""
         self.browser.guard("before_submit")
+        self.browser.press("Escape")  # close the settings popover so it cannot cover Generate
         if not auto_submit:
             focused = self.focus_generate()
             self.browser.raise_window()
@@ -254,7 +316,8 @@ class FlowAdapter:
         spacing_dir = self._state_dir or user_data_dir()
         with project_lock(spacing_dir):
             waited = self._wait_for_spacing()
-            self.browser.with_input_mode("human").click(self.resolve("generate_button"))
+            human = FlowAdapter(self.browser.with_input_mode("human"), self.data, sleep=self._sleep, clock=self._clock)
+            human.click_named("generate_button")
             write_json_atomic(self._spacing_file(), {"at": self._clock(), "at_iso": utc_now_iso()})
         self.browser.guard("after_submit")
         return {"waiting_for_human": False, "submitted": True, "waited_sec": round(waited, 1)}
@@ -299,9 +362,9 @@ class FlowAdapter:
                 raise StudioError(StudioFailure(
                     ErrorClass.FIX_INPUT, "flow_quality_unavailable", f"This Flow page offers no {quality} download, only the original.",
                     "Use quality 720p (the original).", {"kind": "edit_input", "field": "quality"}))
-            self.browser.download(self.resolve("download_button"), dest)
+            self._click_and_collect("download_button", {}, dest)
             return self._check_download(dest)
-        self.browser.click(self.resolve("download_button"))
+        self.click_named("download_button")
         if not self.present(option):
             if self.present("download_4k_upscaled"):
                 raise StudioError(StudioFailure(
@@ -309,8 +372,43 @@ class FlowAdapter:
                     f"Flow only offers the 4K upscaled download here, not the {quality} original; the studio blocked it because it costs credits.",
                     "Wait for the original to finish rendering, or download it by hand.", {"kind": "human", "reason": "upscale_credits"}))
             raise ui_page_changed([option])
-        self.browser.download(self.resolve(option), dest)
+        self._click_and_collect(option, {}, dest)
         return self._check_download(dest)
+
+    def _downloads(self) -> Path:
+        if self._download_dir is None:
+            from antigravity_studio.browser import chrome
+
+            self._download_dir = chrome.download_dir()
+        return self._download_dir
+
+    def _click_and_collect(self, name: str, fmt: dict[str, str], dest: Path) -> None:
+        """Click a download control the way a person does and take the file Chrome saves.
+
+        Found live (3 Dec 2026): agent-browser cannot save downloads from a Chrome it attached to, so the studio
+        lets Chrome save into its own download folder, waits until the new video is complete (no .crdownload,
+        same size twice), and moves it to ``dest``."""
+        folder = self._downloads()
+        before = _videos(folder)
+        self.click_named(name, **fmt)
+        deadline = self._clock() + DOWNLOAD_WAIT_SEC
+        sizes: dict[Path, int] = {}
+        while True:
+            fresh = {p: p.stat().st_size for p, mtime in _videos(folder).items() if before.get(p) != mtime}
+            busy = any(folder.glob("*.crdownload"))
+            done = [p for p, size in fresh.items() if sizes.get(p) == size]  # an empty file is judged after the move
+            if done and not busy:
+                newest = max(done, key=lambda p: p.stat().st_mtime)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(newest), str(dest))
+                return
+            if self._clock() >= deadline:
+                raise StudioError(StudioFailure(
+                    ErrorClass.RETRYABLE, "flow_download_timeout", "Chrome did not finish saving the clip in time.",
+                    f"Check the Chrome window and the folder {folder}, then run flow download again.",
+                    {"kind": "retry_later", "after_sec": 30.0}))
+            sizes = fresh
+            self._sleep(DOWNLOAD_POLL_SEC)
 
     def _check_download(self, dest: Path) -> Path:
         if not dest.is_file() or dest.stat().st_size == 0:
@@ -326,9 +424,22 @@ class FlowAdapter:
         if not status["captured"]:
             return {"ok": True, "ready": False, "status": "not_captured",
                     "message": "Flow selectors are not captured yet; nothing was checked."}
+        # Found live (3 Dec 2026): right after sign-in the tab sits on Flow's home page, which has no prompt
+        # box. Enter a project first, exactly as generate does, so the check is about Flow and not the tab.
+        if status["missing"]:
+            raise ui_page_changed(list(status["missing"]))
+        was_in_project = "/project/" in self.browser.get_url()
+        self.open_project()
         names = [n for n in ALWAYS_PRESENT if self.data["selectors"].get(n)]
         missing = [n for n in names if not self.present(n)]
         broken = [*status["missing"], *(n for n in missing if n not in status["missing"])]
         if broken:
             raise ui_page_changed(broken)
-        return {"ok": True, "ready": True, "status": "ok", "checked": names}
+        return {"ok": True, "ready": True, "status": "ok", "checked": names, "opened_new_project": not was_in_project}
+
+
+def _videos(folder: Path) -> dict[Path, float]:
+    """Finished video files in ``folder`` with their modification times (an absent folder has none)."""
+    if not folder.is_dir():
+        return {}
+    return {p: p.stat().st_mtime for p in folder.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES}

@@ -21,6 +21,7 @@ from antigravity_studio.production_common import (
     get_shot,
     keyframe_of,
     load_manifest,
+    project_aspect,
     resolve_rel,
     shot_list,
     shot_prompt,
@@ -105,7 +106,8 @@ def _plan_shot(
         raise fix_input("prompt_lint_failed", f"The keyframe prompt for {shot_id} failed its checks.",
                         "Fix the prompt in the project file, then run storyboard generate again.",
                         "; ".join(lint.errors))
-    return {"shot": shot, "shot_id": shot_id, "refs": _flat_refs(refs, model), "prompt": prompt}
+    return {"shot": shot, "shot_id": shot_id, "refs": _flat_refs(refs, model), "prompt": prompt,
+            "aspect": project_aspect(manifest)}
 
 
 # --------------------------------------------------------------------------- generation
@@ -127,7 +129,7 @@ def _make_candidates(
         rel = f"{KEYFRAME_DIR}/{plan['shot_id']}_cand{n}.png"
         made = google_media.generate_image(
             prompt=plan["prompt"], reference_paths=refs, model=model,
-            out_path=resolve_rel(project_dir, rel), project_dir=project_dir)
+            out_path=resolve_rel(project_dir, rel), aspect=plan.get("aspect", "16:9"), project_dir=project_dir)
         report = keyframe_gate.evaluate_keyframe(project_dir, manifest, plan["shot"], rel)
         scored.append((_score(report, n), rel, report, float(made["usd"])))
     best = max(scored, key=lambda s: s[0])
@@ -141,7 +143,8 @@ def _handoff_body(plan: dict[str, Any], prev_rel: str | None, lane: str) -> tupl
     ref_lines = "\n".join(f"- `{r}`" for r in refs) or "- none"
     how = ("Paste the prompt into Google Flow (Nano Banana) with these as Ingredients."
            if lane == "F" else "Make this picture with your own image tool using these references.")
-    body = (f"{how}\n\nSave the result as `{target}` (or drop it in Downloads for intake).\n\n"
+    shape = f"Frame shape: {plan['aspect']}.\n" if plan.get("aspect") else ""
+    body = (f"{how}\n{shape}\nSave the result as `{target}` (or drop it in Downloads for intake).\n\n"
             f"References, in order:\n{ref_lines}\n\nPrompt:\n\n{plan['prompt']}")
     return body, target
 

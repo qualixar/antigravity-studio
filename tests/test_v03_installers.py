@@ -53,6 +53,7 @@ def test_uv_download_is_version_pinned() -> None:
 
 def test_antigravity_studio_install_is_pinned_and_forced() -> None:
     assert '--python 3.12 --force "antigravity-studio==${AGSTUDIO_VERSION}"' in _text(SH)
+    assert '--force --refresh "antigravity-studio==${AGSTUDIO_VERSION}"' in _text(SH)
     assert "antigravity-studio==$AgstudioVersion" in _text(PS1)
     assert '"--python", "3.12", "--force"' in _text(PS1)
 
@@ -146,3 +147,63 @@ def test_installers_pin_the_package_version():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     assert f"AGSTUDIO_VERSION:-{version}}}" in (ROOT / "install.sh").read_text(encoding="utf-8")
     assert f'else {{ "{version}" }}' in (ROOT / "install.ps1").read_text(encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- 0.3.1: PyPI publishing lag
+
+
+def _fake_uv(home: Path, fail_first: int) -> Path:
+    """A uv that fails `tool install` the first N times, then installs a fake agstudio."""
+    bin_dir = home / ".local" / "bin"
+    bin_dir.mkdir(parents=True)
+    log = home / "uv.log"
+    uv = bin_dir / "uv"
+    uv.write_text(f"""#!/bin/sh
+echo "$*" >> "{log}"
+case "$1 $2" in
+  "tool install")
+    n=$(grep -c "^tool install" "{log}")
+    [ "$n" -le {fail_first} ] && {{ echo "no version found" >&2; exit 1; }}
+    printf '#!/bin/sh\\necho "agstudio $*"\\n' > "{bin_dir}/agstudio"; chmod +x "{bin_dir}/agstudio"; exit 0 ;;
+  "tool dir") echo "{bin_dir}"; exit 0 ;;
+esac
+exit 0
+""")
+    uv.chmod(0o755)
+    return log
+
+
+def _run_sh(home: Path, **extra: str) -> subprocess.CompletedProcess[str]:
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "AGSTUDIO_INSTALL_WAIT": "0", **extra}
+    return subprocess.run(["sh", str(SH), "--yes"], check=False, capture_output=True, text=True, timeout=60,
+                          env=env, cwd=home, stdin=subprocess.DEVNULL)
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="POSIX sh not available")
+def test_install_sh_retries_with_refresh_while_pypi_publishes(tmp_path: Path) -> None:
+    log = _fake_uv(tmp_path, fail_first=2)
+    res = _run_sh(tmp_path)
+    assert res.returncode == 0, res.stdout + res.stderr
+    installs = [line for line in log.read_text().splitlines() if line.startswith("tool install")]
+    assert len(installs) == 3 and "--refresh" not in installs[0] and all("--refresh" in i for i in installs[1:])
+    assert "PyPI may still be publishing" in res.stdout and "attempt 3 of 5" in res.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="POSIX sh not available")
+def test_install_sh_gives_up_after_the_last_try(tmp_path: Path) -> None:
+    log = _fake_uv(tmp_path, fail_first=99)
+    res = _run_sh(tmp_path, AGSTUDIO_INSTALL_TRIES="3")
+    assert res.returncode == 1 and "after 3 tries" in res.stdout and "Next step:" in res.stdout
+    assert sum(1 for line in log.read_text().splitlines() if line.startswith("tool install")) == 3
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="POSIX sh not available")
+def test_install_sh_rejects_a_bad_retry_setting(tmp_path: Path) -> None:
+    res = _run_sh(tmp_path, AGSTUDIO_INSTALL_TRIES="5;x")
+    assert res.returncode == 1 and "not a whole number" in res.stdout
+
+
+def test_install_ps1_retries_with_refresh() -> None:
+    text = _text(PS1)
+    assert 'if ($try -gt 1) { $installArgs += "--refresh" }' in text
+    assert "PyPI may still be publishing" in text and "Start-Sleep -Seconds ([int]$InstallWait)" in text

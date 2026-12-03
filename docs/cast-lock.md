@@ -28,6 +28,20 @@ place looks like, feeds that record into every shot, and checks every result aga
 The studio records a receipt for each asset: lane, model, prompt hash, reference hashes, take number, gate scores
 and cost.
 
+## Half-price keyframes with the Batch API
+
+With an API key, `agstudio storyboard batch --project-dir P` sends the keyframes as one Gemini Batch API job at
+half the normal image price. Google usually finishes in minutes (24 hours at most); `agstudio storyboard collect
+--project-dir P` writes the pictures, runs Gate 2A on each candidate and keeps the best, as `storyboard generate`
+does. Add `--wait-minutes 10` to keep checking until the job is done.
+
+A shot chains from the shot before it, so it goes into a batch only when that shot's keyframe is already
+approved (or it is the first shot). The others are listed with the reason; batch them after approving the shot
+before, make them with `storyboard generate`, or pass `--no-chain` to batch every shot from its plates alone.
+Money is reserved per image before anything is sent, a second run reuses the job Google already has instead of
+paying again, and an image that never comes back has its money given back. `agstudio storyboard cancel-batch
+--batch batches/ID` stops a job.
+
 ## The five judgements
 
 | Judgement | What it asks | How it is decided |

@@ -28,6 +28,7 @@ from antigravity_studio.production_common import (
     get_shot,
     keyframe_of,
     load_manifest,
+    project_aspect,
     resolve_rel,
     shot_prompt,
     shot_state,
@@ -163,10 +164,11 @@ def generate_shot(
     take_id, rel = _next_take(root, shot)
     start = _chain_start(root, manifest, shot) or keyframe
     if decision.lane != "K":
-        return _handoff(root, shot, decision.lane, prompt, start, end_image, use_refs, rel, resolution)
+        return _handoff(root, shot, decision.lane, prompt, start, end_image, use_refs, rel,
+                        f"{resolution}, frame shape {project_aspect(manifest)}")
     made = google_media.generate_video(
         prompt=prompt, out_path=resolve_rel(root, rel), model=model, duration_sec=seconds,
-        resolution=resolution, start_frame=start, end_frame=end_image,
+        resolution=resolution, aspect=project_aspect(manifest), start_frame=start, end_frame=end_image,
         reference_paths=[resolve_rel(root, r) for r in use_refs], project_dir=root)
     taken = _record(root, manifest, shot, take_id, rel, "K", model, start, end_image, made)
     return {"ok": True, "lane": "K", "model": model, "resolution": resolution,

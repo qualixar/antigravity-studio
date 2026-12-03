@@ -33,8 +33,9 @@ reference plates it wants and you drop them into the prompt box. Because a perso
 auto-submit refuses to run while files are waiting to be dropped in.
 
 You press Start generation. The studio then waits until the new clip has finished rendering (a card that still
-shows a percentage does not count), downloads the original, and files it in your project with a SHA-256
-receipt, ready for the identity checks. If Flow ever offers only a paid 4K upscale, the studio stops and tells
+shows a percentage does not count), clicks Download the way you would, takes the finished file from the studio
+Chrome's download folder (normally Downloads) and files it in your project with a SHA-256 receipt, ready for the
+identity checks. If Flow ever offers only a paid 4K upscale, the studio stops and tells
 you instead of spending credits.
 
 ## Auto-submit is opt-in
@@ -61,6 +62,12 @@ Flow's page layout changes from time to time. The studio keeps every button and 
 file (captured from the live Flow page on 3 December 2026 and proven with a real 15-second avatar clip), and `agstudio browser selftest` checks that each one still exists on the live page. If something moved, the
 studio reports "Flow's page changed" with the names of the missing parts and stops before clicking anything. Update the
 studio and try again.
+
+The selftest starts from wherever the Flow tab is: on Flow's home page it opens a new project first, the same way
+`flow generate` does. Flow draws its controls a few seconds after each page load, so the studio waits for them,
+closes any menu left open, and retries a click that lands while a menu is still sliding in. If the tab it was using
+was closed, it picks the open Flow tab (or opens one). The Flow tab is kept running at full speed even when the
+Chrome window is behind other windows.
 
 ## Fast browser helper
 
