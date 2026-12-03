@@ -757,3 +757,49 @@ def test_anchor_notes_report_missing_faces(world, monkeypatch):
     face = identity.FaceIdentity(backend=NoFace(lambda i: ANCHOR_SIZE))
     vectors, notes = identity_gate.anchor_vectors(face, root, {"rudra": ["cast/rudra_front.png", "cast/missing.png"]})
     assert vectors == {"rudra": []} and len(notes) == 2
+
+
+# --------------------------------------------------------------------------- absolute paths inside the project
+
+
+def test_take_register_accepts_an_absolute_path_inside_the_project(world, clip):
+    root, _ = world
+    _approve(root, clip)
+    (root / "shots").mkdir(exist_ok=True)
+    (root / "shots/s01_t1.mp4").write_bytes(clip.read_bytes())
+    done = production_tools.studio_take_register(
+        project_dir=str(root), shot_id="s01", path=str((root / "shots/s01_t1.mp4").resolve()))
+    assert done["ok"] and done["verdict"] == "PASS"
+    stored = json.dumps(_shot(root, "s01")["takes"])
+    assert "shots/s01_t1.mp4" in stored and str(root) not in stored  # stored project-relative
+
+
+def test_keyframe_register_accepts_an_absolute_path_inside_the_project(world):
+    root, _ = world
+    img = save_png(root / "keyframes/s01_cand1.png", (1, 2, 3), (160, 90))
+    done = production_tools.studio_keyframe_register(project_dir=str(root), shot_id="s01", path=str(img.resolve()))
+    assert done["ok"] and done["keyframe"] == "keyframes/s01_cand1.png"
+    assert _shot(root, "s01")["keyframe"]["status"] == "candidate"
+
+
+def test_absolute_paths_outside_the_project_are_still_rejected(world, clip, tmp_path_factory):
+    root, _ = world
+    _approve(root, clip)
+    outside = tmp_path_factory.mktemp("elsewhere") / "c.mp4"
+    outside.write_bytes(clip.read_bytes())
+    with pytest.raises(StudioError) as exc:
+        production_tools.studio_take_register(project_dir=str(root), shot_id="s01", path=str(outside))
+    failure = exc.value.failure
+    assert failure.code == "unsafe_path" and "outside the project" in failure.message
+    assert "Copy" in failure.action or "copy" in failure.action
+    (root / "shots").mkdir(exist_ok=True)
+    (root / "shots/link.mp4").symlink_to(outside)  # inside by name, outside by target
+    with pytest.raises(StudioError) as exc:
+        production_tools.studio_take_register(project_dir=str(root), shot_id="s01", path=str(root / "shots/link.mp4"))
+    assert _code(exc) == "unsafe_path"
+    with pytest.raises(StudioError) as exc:
+        production_tools.studio_keyframe_register(project_dir=str(root), shot_id="s01", path=str(outside))
+    assert _code(exc) == "unsafe_path"
+    with pytest.raises(StudioError) as exc:
+        production_tools.studio_take_register(project_dir=str(root), shot_id="s01", path="../c.mp4")
+    assert _code(exc) == "unsafe_path"
