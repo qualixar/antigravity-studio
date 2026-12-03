@@ -30,6 +30,7 @@ CHALLENGE_RE = re.compile(
     r"captcha|unusual traffic|verify it'?s you|requesting generations too quickly|sign in to continue", re.IGNORECASE)
 _NOT_FOUND_RE = re.compile(r"not found|no element|no match|unable to (?:locate|find)|timed? ?out waiting|did not appear",
                            re.IGNORECASE)
+FLOW_HOST = "flow.google.com"
 _UNREACHABLE_RE = re.compile(r"econnrefused|connection refused|cannot connect|could not connect|websocket", re.IGNORECASE)
 _TEXT_KEYS = ("url", "text", "result", "value", "title")
 _REF_KEYS = ("ref", "selector", "id")
@@ -143,7 +144,40 @@ class AgentBrowser:
         return [*cmd, *args]
 
     def run(self, args: list[str], *, timeout: float | None = None) -> Any:
-        """Run one command and return its parsed ``data``. Raises StudioError on any failure."""
+        """Run one command and return its parsed ``data``. Raises StudioError on any failure.
+
+        When the tab this session was bound to has been closed (found live, 3 Dec 2026), the session is
+        bound again to the open Flow tab (or a new one) and the command runs once more.
+        """
+        try:
+            return self._run_once(args, timeout)
+        except StudioError as exc:
+            if exc.failure.code != "browser_tab_gone" or args[:1] == ["tab"]:
+                raise
+        self.rebind()
+        return self._run_once(args, timeout)
+
+    def rebind(self, prefer: str = FLOW_HOST) -> str:
+        """Bind to an open tab whose address contains ``prefer``, else the first page, else a new Flow tab."""
+        data = self._run_once(["tab", "list"], None)
+        tabs = [t for t in (data.get("tabs") if isinstance(data, dict) else None) or []
+                if isinstance(t, dict) and t.get("type", "page") == "page" and t.get("tabId")]
+        chosen = next((t for t in tabs if prefer in str(t.get("url") or "")), None)
+        if chosen is None:
+            self._run_once(["tab", "new", f"https://{prefer}/"], None)
+            return "new"
+        self._run_once(["tab", str(chosen["tabId"])], None)
+        return str(chosen["tabId"])
+
+    def press(self, key: str) -> None:
+        self.run(["press", key])
+
+    def keep_live(self) -> None:
+        """Stop Chrome throttling the bound tab while its window is behind others (found live, 3 Dec 2026:
+        the Flow tab sat at "throttled" and drew its controls slowly)."""
+        self.run(["tab", "keep", "live"])
+
+    def _run_once(self, args: list[str], timeout: float | None) -> Any:
         limit = self.timeout if timeout is None else timeout
         try:
             done = self._runner(self._command(args), capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -167,6 +201,16 @@ class AgentBrowser:
         if not failed:
             return reply.get("data", reply) if isinstance(reply, dict) else reply
         reason = str(reply.get("error", "") if isinstance(reply, dict) else "") or (done.stderr or "").strip()[-300:]
+        if "is covered by" in reason:
+            raise StudioError(StudioFailure(
+                ErrorClass.RETRYABLE, "browser_covered", "Something on the Flow page was in the way of a click.",
+                "The studio waits a moment and tries again.", {"kind": "retry_later", "after_sec": 1.0},
+                detail=f"{args[0]}: {reason}"))
+        if (isinstance(reply, dict) and reply.get("code") == "tab_gone") or reason.startswith("tab_gone"):
+            raise StudioError(StudioFailure(
+                ErrorClass.RETRYABLE, "browser_tab_gone", "The browser tab the studio was using was closed.",
+                "The studio picks the open Flow tab and carries on.", {"kind": "retry_later", "after_sec": 0.0},
+                detail=f"{args[0]}: {reason}"))
         if _UNREACHABLE_RE.search(reason):
             raise StudioError(StudioFailure(
                 ErrorClass.RETRYABLE, "browser_unreachable", "The studio Chrome is not answering.",

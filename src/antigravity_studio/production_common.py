@@ -80,6 +80,12 @@ def shot_list(manifest: dict[str, Any], shot_ids: list[str] | None = None) -> li
     return [s for s in shots if str(s.get("id")) in wanted]
 
 
+def project_aspect(manifest: dict[str, Any]) -> str:
+    """The film's frame shape ("16:9" or "9:16" for shorts); anything unknown falls back to 16:9."""
+    value = str(manifest.get("aspect_ratio") or "16:9")
+    return value if value in ("16:9", "9:16", "1:1", "4:3", "3:4", "5:4", "4:5", "21:9") else "16:9"
+
+
 def get_shot(manifest: dict[str, Any], shot_id: str) -> dict[str, Any]:
     return shot_list(manifest, [shot_id])[0]
 

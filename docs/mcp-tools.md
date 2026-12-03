@@ -1,6 +1,6 @@
 # MCP tools and CLI reference
 
-The server exposes 78 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 55 production tools added in 0.3 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
+The server exposes 81 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 58 production tools added in 0.3 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
 `ok: false` (or `passed: false` for gates) and a human-readable `error` or `issues` list. Parameters below are
 generated from the server's own schemas. `project_dir` accepts `~`.
 
@@ -86,6 +86,9 @@ These tools run the Cast Lock pipeline, access lanes, Faceless mode and the cut 
 |---|---|---|
 | `studio_lint_prompts` | `agstudio lint` | Lint every shot's keyframe and video prompt exactly as it would be sent (no cost). |
 | `studio_storyboard_generate` | `agstudio storyboard generate` | Make chained start keyframes shot by shot (lane K calls Nano Banana; F and H write a hand-off). |
+| `studio_storyboard_batch` | `agstudio storyboard batch` | Send keyframes as one Gemini Batch API job at half price; collect them later. |
+| `studio_storyboard_collect` | `agstudio storyboard collect` | Collect finished keyframe batches: write the pictures, run Gate 2A and keep the best per shot. |
+| `studio_storyboard_batch_cancel` | `agstudio storyboard cancel-batch` | Ask Google to stop a keyframe batch; collect afterwards to release the money for what never ran. |
 | `studio_check_keyframes` | `agstudio keyframes` | Gate 2A: judge face, wardrobe, product, location and style on each shot's start keyframe. |
 | `studio_storyboard_approve` | `agstudio storyboard approve` | Approve keyframes that passed Gate 2A. A human override needs shot ids and a note. |
 | `studio_keyframe_register` | `agstudio keyframe register` | Record a keyframe image that came back from Flow or intake as this shot's candidate. |

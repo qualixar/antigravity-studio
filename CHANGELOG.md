@@ -3,6 +3,51 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.3.1] - 2026-12-03
+
+### Added
+- **Half-price keyframes with the Gemini Batch API.** `storyboard batch` sends keyframes as one Batch API job
+  (50% of the normal image price), `storyboard collect` writes the pictures, runs Gate 2A on every candidate and
+  keeps the best, and `storyboard cancel-batch` stops a job (three new MCP tools, 81 in all). Each image is
+  reserved against the budget before sending; a job Google already accepted is recorded in the operation ledger,
+  so a second run or a crash never pays twice; an image that never comes back gets its money back. Large batches
+  are split under Google's 20 MB inline limit, and results arriving inline or as a file are both read.
+- **Installers wait out PyPI's publishing lag.** `install.sh` and `install.ps1` retry the install up to five times,
+  20 seconds apart, with `--refresh`, and say that PyPI may still be publishing the new version.
+
+### Fixed
+- **Vertical films get vertical pictures.** Keyframes, Lane K clips, hand-offs and Flow now use the film's frame
+  shape (9:16 for a short) instead of always 16:9.
+- **Flow lane, found by running it live on a signed-in Chrome:** a closed tab no longer stops every command (the
+  studio rebinds to the Flow tab); the selftest works from Flow's home page (it opens a project first) and takes
+  about 10 seconds instead of 50; a New project click Flow drops while still loading is repeated; menus left open
+  are closed first; clicks that land on a menu still sliding in are retried; the Flow tab is kept unthrottled;
+  `flow download` waits for a clip newer than the ones already in the Flow project (up to 5 minutes) and saves it
+  through Chrome's own download, because the browser helper cannot save files from an attached Chrome.
+- **Found by Antigravity's release test (3 Dec 2026) and fixed:** `storyboard batch` without shot ids no longer
+  re-makes (and pays for) shots whose keyframe is already approved, and `collect` no longer resets them; a
+  cancelled batch reports "cancelled, money released" instead of a failure; Lane F uploads the local cast and
+  location plates into Flow itself (through Flow's Upload media), so auto-submit works with local references;
+  a style bible with no plates says to add plates instead of pointing at an approval that cannot pass; `continue`
+  names only the part (cast or style bible) that is still unapproved; Ken Burns on a movie project says what to
+  run instead; Flow's prompt bar is cleared before Download, and a dropped Download click is repeated.
+- **Flow picks the right picture and the right clip.** Reference plates are uploaded under a name made from
+  their SHA-256, so a different file with the same name already in the Flow library is never pinned instead of
+  yours. `flow download` takes the card that shows this shot's own prompt, not the first Download button on the
+  page (which could be another shot's clip or an uploaded cast photo), and says so plainly when that clip is not
+  on the open page.
+- Tests no longer read face models installed in the user's own data folder.
+
+### Verified live
+- Batch API on the real key: one keyframe in 157 s for $0.0168 (half of $0.0336), 1376x768, face matches the reference.
+- Flow on a signed-in studio Chrome through agent-browser: selftest from the home page in 10 s; five 4-second
+  720p clips filled and submitted with x1 (12 credits each) in 6 to 18 s per clip; a finished clip downloaded in
+  about 10 s (1280x720 H.264 + AAC, 4.03 s).
+- Antigravity's release test on a 9:16 short (installed wheel, MCP and CLI): 81 tools listed, demo, setup, cast
+  approval by face check (min cosine 0.6724), 9:16 keyframe ($0.0336), chained batch, re-run reuse, cancel with
+  refund, Flow selftest after closing the tab (7.3 s), assisted and auto-submitted 9:16 clips with three uploaded
+  cast plates. After the card fix, shot_02's own clip (2,082,789 bytes) downloaded on the first try in 31 s.
+
 ## [0.3.0] - 2026-12-03
 
 Cast Lock: the same face, outfit, product and place from the first frame to the last, with Google tools only.

@@ -114,6 +114,9 @@ agstudio stage approve --project-dir --node
 agstudio stage mode --project-dir [--mode]
 agstudio stage next --project-dir
 agstudio storyboard approve --project-dir [--shot-ids] [--note] [--override-human/--no-override-human]
+agstudio storyboard batch --project-dir [--shot-ids] [--candidates] [--chain/--no-chain]
+agstudio storyboard cancel-batch --project-dir --batch
+agstudio storyboard collect --project-dir [--batch] [--wait-minutes]
 agstudio storyboard generate --project-dir [--shot-ids] [--candidates] [--lane]
 agstudio take choose --project-dir --shot-id --take-id [--override-human/--no-override-human] [--note]
 agstudio take register --project-dir --shot-id --path [--lane] [--model]
@@ -201,6 +204,9 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio stage mode` | `studio_stage_mode` | Choose how much the human approves: director (everything), producer (cast, storyboard, final) or auto. |
 | `agstudio stage next` | `studio_stage_next` | Say, in plain language, what the agent should do next and which stages wait for a human. |
 | `agstudio storyboard approve` | `studio_storyboard_approve` | Approve keyframes that passed Gate 2A. A human override needs shot ids and a note. |
+| `agstudio storyboard batch` | `studio_storyboard_batch` | Send keyframes as one Gemini Batch API job at half price; collect them later. |
+| `agstudio storyboard cancel-batch` | `studio_storyboard_batch_cancel` | Ask Google to stop a keyframe batch; collect afterwards to release the money for what never ran. |
+| `agstudio storyboard collect` | `studio_storyboard_collect` | Collect finished keyframe batches: write the pictures, run Gate 2A and keep the best per shot. |
 | `agstudio storyboard generate` | `studio_storyboard_generate` | Make chained start keyframes shot by shot (lane K calls Nano Banana; F and H write a hand-off). |
 | `agstudio take choose` | `studio_take_choose` | Choose a take for a shot. A take that failed its checks needs override_human and a note. |
 | `agstudio take register` | `studio_take_register` | Run the take checks on a clip that came back from Flow or intake and record it. |

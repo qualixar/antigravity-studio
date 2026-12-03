@@ -89,6 +89,16 @@ def read_state() -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
+def download_dir() -> Path:
+    """Where the studio Chrome saves downloads: the profile's own setting, else Chrome's default (~/Downloads)."""
+    prefs = profile_dir() / "Default" / "Preferences"
+    try:
+        chosen = (json.loads(prefs.read_text(encoding="utf-8")).get("download") or {}).get("default_directory")
+    except (OSError, ValueError, AttributeError):
+        chosen = None
+    return Path(chosen) if chosen else Path.home() / "Downloads"
+
+
 def build_command(chrome: Path, profile: Path, port: int, url: str | None) -> list[str]:
     """The exact Chrome command line: dedicated profile, loopback debugging port, nothing that signals automation."""
     cmd = [str(chrome), f"--user-data-dir={profile}", f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",

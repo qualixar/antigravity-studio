@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import identity_gate, shots, storyboard
+from antigravity_studio import identity_gate, shots, storyboard, storyboard_batch
 from antigravity_studio.frames import sample_frames
 from antigravity_studio.hashing import project_relative
 from antigravity_studio.production_common import (
@@ -52,6 +52,33 @@ def studio_storyboard_generate(
     Prompt problems stop the run before any money is spent. Then run keyframes and storyboard approve.
     """
     return storyboard.generate_keyframes(_root(project_dir), shot_ids, candidates, lane)
+
+
+@studio_tool("studio_storyboard_batch", cli=("storyboard", "batch"))
+def studio_storyboard_batch(
+    project_dir: str, shot_ids: list[str] | None = None, candidates: int = 2, chain: bool = True,
+) -> dict[str, Any]:
+    """Send keyframes as one Gemini Batch API job at half price; collect them later.
+
+    Needs the API key. A shot that would chain from a keyframe not approved yet is skipped with the reason
+    (approve the shot before it, use storyboard generate, or pass chain false). Then run storyboard collect.
+    """
+    return storyboard_batch.batch_keyframes(_root(project_dir), shot_ids, candidates, chain)
+
+
+@studio_tool("studio_storyboard_collect", cli=("storyboard", "collect"))
+def studio_storyboard_collect(project_dir: str, batch: str | None = None, wait_minutes: float = 0) -> dict[str, Any]:
+    """Collect finished keyframe batches: write the pictures, run Gate 2A and keep the best per shot.
+
+    Images that never came back have their reserved money given back. wait_minutes keeps checking that long.
+    """
+    return storyboard_batch.collect_keyframes(_root(project_dir), batch, wait_minutes)
+
+
+@studio_tool("studio_storyboard_batch_cancel", cli=("storyboard", "cancel-batch"))
+def studio_storyboard_batch_cancel(project_dir: str, batch: str) -> dict[str, Any]:
+    """Ask Google to stop a keyframe batch; collect afterwards to release the money for what never ran."""
+    return storyboard_batch.cancel_batch(_root(project_dir), batch)
 
 
 @studio_tool("studio_check_keyframes", cli=("keyframes",))

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import http.server
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -21,7 +22,7 @@ from antigravity_studio import lanes, runtimes, vault
 from antigravity_studio.browser import agent_browser as ab
 from antigravity_studio.browser import chrome, flow, tools
 from antigravity_studio.browser.agent_browser import AgentBrowser
-from antigravity_studio.errors import ErrorClass, StudioError
+from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from tests.helpers import make_rich_motion_clip
 from tests.test_v02_movie import _build_project
 
@@ -85,20 +86,38 @@ if cmd[0] == "snapshot":
         nm = name_of(el)
         if nm and el["tag"] not in ("main", "menu", "p"):
             refs["e%d" % n] = {"role": role_of(el), "name": nm}
+    for k, up in enumerate(state.get("uploaded", [])):
+        refs["e%d" % (8000 + k)] = {"role": "option", "name": up}
     for k in range(state["cards"]):
         refs["e%d" % (9000 + k)] = {"role": "button", "name": "Reuse prompt"}
     out({"origin": url, "refs": refs, "snapshot": "\n".join('- %s "%s" [ref=%s]' % (v["role"], v["name"], r) for r, v in refs.items())})
+if cmd[0] == "click" and not cmd[1].startswith("@e"):  # a CSS selector: the tagged card's Download button
+    if "data-agstudio-download" in cmd[1]:
+        dl = os.environ["FAKE_AB_DL_DIR"]; os.makedirs(dl, exist_ok=True)
+        shutil.copy(os.path.join(D, "clip.mp4"), os.path.join(dl, "flow_card_%d.mp4" % len(os.listdir(dl))))
+    out()
 if cmd[0] == "click":
     n = int(cmd[1][2:])
     if n < len(p.els) and name_of(p.els[n]) in ("Generate", "Start generation"): state["cards"] += 1
+    if n < len(p.els) and name_of(p.els[n]) == "New project": state["url"] = state["url"].rstrip("/") + "/project/1"
+    # Like real Chrome: a download control saves into the browser's download folder (the menu button alone does not).
+    nm = name_of(p.els[n]) if n < len(p.els) else ""
+    if nm in ("720p Original", "360p", "Download"):
+        dl = os.environ["FAKE_AB_DL_DIR"]; os.makedirs(dl, exist_ok=True)
+        target = os.path.join(dl, "flow_clip_%d.mp4" % len(os.listdir(dl)))
+        if os.environ.get("FAKE_AB_EMPTY"): open(target, "w").close()
+        else: shutil.copy(os.path.join(D, "clip.mp4"), target)
     out()
 if cmd[0] == "download":
     n = int(cmd[1][2:])
     if os.environ.get("FAKE_AB_EMPTY"): open(cmd[2], "w").close()
     else: shutil.copy(os.path.join(D, "clip.mp4"), cmd[2])
     out()
+if cmd[0] == "upload":
+    state.setdefault("uploaded", []).extend(os.path.basename(f) for f in cmd[2:]); out()
 if cmd[0] == "screenshot":
     open(cmd[1], "wb").write(b"png"); out()
+if cmd[0] == "eval" and "data-agstudio-download" in cmd[1]: out({"result": int(os.environ.get("FAKE_AB_CARDS", "1"))})
 if cmd[0] == "eval": out({"result": True})
 if cmd[0] == "wait" and os.environ.get("FAKE_AB_WAIT_FAIL"): out(ok=False, error="element not found after wait")
 out()
@@ -122,6 +141,7 @@ PAGES = {
     "nodownload": """<main><textarea aria-label="What do you want to create?"></textarea><button aria-label="Start generation">go</button>
 <button aria-label="Download">dl</button></main>""",
     "nogen": '<main><textarea aria-label="What do you want to create?"></textarea></main>',
+    "home": '<main><p>Welcome to Flow</p><button aria-label="New project">new</button></main>',
     "rendering": "<main><textarea aria-label=\"What do you want to create?\"></textarea><p>42%</p></main>",
     "captcha": "<main><p>Please solve this CAPTCHA to continue</p></main>",
     "signin": "<main><p>Choose an account</p></main>",
@@ -132,6 +152,7 @@ UNCAPTURED = {**SHIPPED, "captured_on": None, "selectors": {k: None for k in SHI
 WITH_FILE_INPUT = None  # set below, after SELECTORS
 SELECTORS = {**SHIPPED, "flow_url": "https://flow.test/", "flow_ui_version": "fake",
              "selectors": {**SHIPPED["selectors"],
+                           "ingredient_upload_button": None,
                            "download_720p": {"by": "text", "value": "720p Original", "name": None},
                            "download_360p": {"by": "text", "value": "360p", "name": None}}}
 
@@ -148,6 +169,7 @@ class Env(SimpleNamespace):
     def goto(self, page: str, *, redirect: str | None = None) -> None:
         pages = json.loads((self.dir / "pages.json").read_text())
         pages["files"]["https://flow.test/"] = f"{page}.html"
+        pages["files"]["https://flow.test/project/1"] = "normal.html"
         pages["redirects"] = {"https://flow.test/": "https://accounts.google.com/signin"} if redirect else {}
         (self.dir / "pages.json").write_text(json.dumps(pages))
 
@@ -178,6 +200,10 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     selectors = d / "selectors.json"
     selectors.write_text(json.dumps(SELECTORS))
     monkeypatch.setenv("FAKE_AB_DIR", str(d))
+    monkeypatch.setenv("FAKE_AB_DL_DIR", str(tmp_path / "chrome-downloads"))
+    monkeypatch.setattr(chrome, "download_dir", lambda: tmp_path / "chrome-downloads")
+    monkeypatch.setattr(flow, "DOWNLOAD_POLL_SEC", 0.0)
+    monkeypatch.setattr(flow, "DOWNLOAD_WAIT_SEC", 3.0)
     monkeypatch.setenv(ab.BINARY_ENV, str(binary))
     monkeypatch.setenv("AGSTUDIO_DATA_DIR", str(tmp_path / "data"))
     return Env(dir=d, binary=binary, selectors=selectors, raised=[], data=tmp_path / "data")
@@ -454,8 +480,8 @@ def test_direct_download_with_shipped_selectors(env: Env) -> None:
     fa.open_project()
     dest = fa.download_original(env.dir / "out" / "clip.mp4")
     assert dest.is_file() and dest.stat().st_size > 0
-    downloads = [c["cmd"] for c in env.calls() if c["cmd"][0] == "download"]
-    assert len(downloads) == 1
+    assert not [c for c in env.calls() if c["cmd"][0] == "download"]  # never agent-browser's download (fails over CDP)
+    assert not list((env.dir.parent / "chrome-downloads").glob("*.mp4"))  # the file was moved, not copied
     with pytest.raises(StudioError, match="only the original"):
         fa.download_original(env.dir / "out" / "d.mp4", "360p")
 
@@ -619,6 +645,11 @@ def test_flow_generate_assisted_then_download_hands_file_to_intake(tool_env: Env
     assert "Avoid:" in fills[0][2] and "RUDRA" in fills[0][2].upper()  # identity block + the linted prompt
     assert not [c for c in tool_env.calls() if c["cmd"][0] == "upload"]
     assert not [c for c in tool_env.calls() if c["flags"].get("--input-mode")]
+    presses = [c["cmd"] for c in tool_env.calls() if c["cmd"][0] == "press"]
+    assert presses == [["press", "Escape"]] * 3  # stray menus closed before configuring, popover before submit
+    from antigravity_studio.production_common import shot_state
+
+    assert shot_state(tool_env.project, "shot_06")["flow_result_baseline"] == 0
 
     tool_env.set_state(cards=1)  # the human pressed Generate; the clip finished
     gated: list[tuple[Any, ...]] = []
@@ -632,8 +663,6 @@ def test_flow_generate_assisted_then_download_hands_file_to_intake(tool_env: Env
     assert done["status"] == "downloaded" and done["path"].startswith("assets/flow/")
     assert gated == [("shot_06", done["path"], "F")] and done["take"] == "t1" and done["verdict"] == "PASS"
     assert (tool_env.project / done["path"]).is_file()
-    dl_flags = [c["flags"] for c in tool_env.calls() if c["cmd"][0] == "download"]
-    assert dl_flags[0]["--download-path"].endswith("assets/incoming")
     again = tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")
     assert again["status"] == "not_ingested" and again["reason"] == "already ingested"
 
@@ -689,3 +718,249 @@ def test_flow_generate_reports_unapproved_refs(tool_env: Env) -> None:
     (tool_env.project / "cast" / "rudra_master.png").write_bytes(b"changed")
     res = tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_06")
     assert len(res["drop_by_hand"]) == 1 and any(e["owner"] == "rudra" for e in res["excluded_refs"])
+
+
+def test_attach_ingredients_via_upload_button_and_auto_submit(tool_env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    html = (tool_env.dir / "normal.html").read_text()
+    html = html.replace(
+        '<button aria-label="Add to prompt">ok</button>',
+        '<button aria-label="Upload media">up</button>'
+        '<div role="option" aria-label="rudra_master.png"></div>'  # same name, possibly another picture: never trusted
+        '<button aria-label="Add to prompt">ok</button>',
+    )
+    (tool_env.dir / "normal.html").write_text(html)
+    with_upload = {**SELECTORS, "selectors": {**SELECTORS["selectors"],
+                                              "ingredient_upload_button": {"by": "role", "value": "button", "name": "Upload media"}}}
+    monkeypatch.setattr(tools, "load_selectors", lambda: with_upload)
+    monkeypatch.setattr(lanes, "load_config", lambda *a, **k: lanes.LaneConfig(lane_f_mode="auto_submit"))
+    monkeypatch.setattr(flow.time, "sleep", lambda _s: None)
+    res = tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_07", auto_submit=True)
+    assert res["status"] == "submitted" and res["drop_by_hand"] == [] and res["ingredients"] == 2
+    uploads = [c["cmd"] for c in tool_env.calls() if c["cmd"][0] == "upload"]
+    assert len(uploads) == 1 and uploads[0][1] == 'input[data-agstudio-captured-file="1"]'
+    names = [Path(f).name for f in uploads[0][2:]]
+    assert len(names) == 2 and all(re.fullmatch(r"agstudio-[0-9a-f]{16}\.png", n) for n in names)
+    picked = [c["cmd"] for c in tool_env.calls() if c["cmd"][0] == "click"]
+    assert not any("rudra_master" in str(c) for c in picked)
+    # a second run finds the same pictures already in the library and uploads nothing
+    again = tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_07", auto_submit=True)
+    assert again["ingredients"] == 2 and len([c for c in tool_env.calls() if c["cmd"][0] == "upload"]) == 1
+
+
+def test_click_and_collect_reclicks_when_first_click_drops(env: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = {"now": 0.0}
+
+    def sleep(sec: float) -> None:
+        clock["now"] += max(sec, 5.0)
+
+    monkeypatch.setattr(flow, "DOWNLOAD_WAIT_SEC", 40.0)
+    fa = adapter(env, sleep=sleep, clock=lambda: clock["now"])
+    fa.open_project()
+    clicks = {"n": 0}
+
+    def flaky_click(name: str, **fmt: str) -> None:
+        clicks["n"] += 1
+        if clicks["n"] >= 2:
+            dl = tmp_path / "chrome-downloads"
+            dl.mkdir(parents=True, exist_ok=True)
+            (dl / "flow_retry.mp4").write_bytes(b"video-bytes")
+
+    monkeypatch.setattr(fa, "click_named", flaky_click)
+    dest = tmp_path / "out" / "clip.mp4"
+    fa._click_and_collect("download_button", {}, dest)
+    assert clicks["n"] == 2 and dest.is_file() and dest.read_bytes() == b"video-bytes"
+
+
+def test_clear_prompt_clicks_when_present(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    html = (env.dir / "normal.html").read_text() + '<button aria-label="Clear prompt">x</button>'
+    (env.dir / "normal.html").write_text(html)
+    fa = adapter(env, sleep=lambda _s: None)
+    fa.open_project()
+    fa.clear_prompt()
+    clicks = [c["cmd"] for c in env.calls() if c["cmd"][0] == "click"]
+    assert len(clicks) == 1
+
+
+# --------------------------------------------------------------------------- 0.3.1: closed tab (found live)
+
+_GONE = json.dumps({"success": False, "code": "tab_gone", "data": {"targetId": "X"},
+                    "error": "tab_gone: bound tab is gone (target X). Run `agent-browser tab new <url>`"})
+
+
+def _scripted(replies: dict[str, list[str]]):
+    calls: list[list[str]] = []
+
+    def runner(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        args = cmd[cmd.index("--pin-tab") + 1:]
+        calls.append(args)
+        key = " ".join(args[:2]) if args[0] == "tab" else args[0]
+        queue = replies.get(key) or ['{"success": true, "data": {}}']
+        out = queue.pop(0) if len(queue) > 1 else queue[0]
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+    return runner, calls
+
+
+def _tabs(*urls: str) -> str:
+    tabs = [{"tabId": f"t{i}", "type": "page", "url": u} for i, u in enumerate(urls, start=1)]
+    return json.dumps({"success": True, "data": {"tabs": tabs}})
+
+
+def test_a_closed_tab_rebinds_to_the_open_flow_tab_and_retries():
+    runner, calls = _scripted({"get": [_GONE, '{"success": true, "data": {"url": "https://flow.google.com/x"}}'],
+                               "tab list": [_tabs("https://chatgpt.com/", "https://flow.google.com/?pli=1")]})
+    assert AgentBrowser("ab", 9222, runner=runner).get_url() == "https://flow.google.com/x"
+    assert calls == [["get", "url"], ["tab", "list"], ["tab", "t2"], ["get", "url"]]
+
+
+def test_no_flow_tab_opens_a_new_one():
+    runner, calls = _scripted({"tab list": [_tabs("https://chatgpt.com/")]})
+    assert AgentBrowser("ab", 9222, runner=runner).rebind() == "new"
+    assert calls[-1] == ["tab", "new", "https://flow.google.com/"]
+
+
+def test_a_tab_command_that_finds_its_tab_gone_is_not_retried_forever():
+    runner, calls = _scripted({"tab t9": [_GONE]})
+    with pytest.raises(StudioError) as exc:
+        AgentBrowser("ab", 9222, runner=runner).run(["tab", "t9"])
+    assert exc.value.failure.code == "browser_tab_gone" and len(calls) == 1
+
+
+def test_selftest_from_flow_home_enters_a_project_first(env: Env) -> None:
+    fa = adapter(env)
+    env.goto("home")
+    out = fa.selftest()
+    assert out["ready"] is True and out["opened_new_project"] is True
+    assert fa.selftest()["opened_new_project"] is False
+
+
+class _SlowFlow:
+    """A Flow that draws late and drops the first New project clicks (both seen live on 3 Dec 2026)."""
+
+    def __init__(self, *, drop_clicks: int, draw_after: float, never_open: bool = False) -> None:
+        self.now = 0.0
+        self.url = "https://flow.test/"
+        self.clicks = 0
+        self.drop_clicks, self.draw_after, self.never_open = drop_clicks, draw_after, never_open
+        self.opened_at: float | None = None
+
+    def clock(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def get_url(self) -> str:
+        return self.url
+
+    def open(self, url: str) -> None:
+        self.url = url
+
+    def guard(self, _label: str = "") -> None:
+        return None
+
+    def keep_live(self) -> None:
+        self.kept = True
+
+    def click(self, _ref: str) -> None:
+        self.clicks += 1
+        if self.clicks > self.drop_clicks and not self.never_open:
+            self.url, self.opened_at = "https://flow.test/project/1", self.now
+
+    def find(self, _by: str, _value: str, *, name: str | None = None) -> list[dict[str, str]]:
+        in_project = self.opened_at is not None and self.now - self.opened_at >= self.draw_after
+        visible = {"Start generation", "What do you want to create?", "Settings trigger",
+                   "Add ingredients to the prompt box"} if in_project else {"New project"}
+        return [{"ref": "@e1", "role": "button", "name": str(name)}] if name in visible or _value in visible else []
+
+
+def _slow_adapter(fake: _SlowFlow) -> flow.FlowAdapter:
+    return flow.FlowAdapter(fake, SELECTORS, sleep=fake.sleep, clock=fake.clock)  # type: ignore[arg-type]
+
+
+def test_new_project_is_clicked_again_when_flow_drops_the_click() -> None:
+    fake = _SlowFlow(drop_clicks=1, draw_after=4.0)
+    out = _slow_adapter(fake).selftest()
+    assert out["ready"] is True and out["opened_new_project"] is True and fake.clicks == 2 and fake.kept
+    assert fake.now >= flow.NEW_PROJECT_WAIT_SEC  # it waited for the first click before trying again
+
+
+def test_a_project_that_never_opens_stops_after_three_clicks_and_names_the_controls() -> None:
+    fake = _SlowFlow(drop_clicks=0, draw_after=0.0, never_open=True)
+    with pytest.raises(StudioError) as err:
+        _slow_adapter(fake).selftest()
+    assert err.value.failure.error_class is ErrorClass.UI_CHANGED and fake.clicks == flow.NEW_PROJECT_TRIES
+
+
+def test_flow_download_waits_for_a_clip_newer_than_the_ones_already_there(tool_env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live check (3 Dec 2026): with a baseline of 0, an older clip in the Flow project could be taken."""
+    tool_env.set_state(url="https://flow.test/", cards=2)
+    tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_06")
+    monkeypatch.setattr(tools, "RESULT_WAIT_SEC", 0.0)
+    with pytest.raises(StudioError) as err:
+        tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")
+    assert err.value.failure.code == "flow_result_timeout"
+    monkeypatch.setattr(tools.shots, "register_take", lambda *a, **k: {"ok": True, "take_id": "t1", "verdict": "PASS"})
+    tool_env.set_state(cards=3)
+    assert tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")["status"] == "downloaded"
+
+
+def test_covered_clicks_are_retried_then_reported() -> None:
+    covered = json.dumps({"success": False, "error": "Element '@e1' is covered by <div#cdk-overlay-1> at its click point"})
+    with pytest.raises(StudioError) as err:
+        AgentBrowser("ab", 1, runner=_runner(covered)).click("@e1")
+    assert err.value.failure.code == "browser_covered"
+
+    class Stub(_SlowFlow):
+        def __init__(self, fail: int) -> None:
+            super().__init__(drop_clicks=0, draw_after=0.0)
+            self.fail = fail
+
+        def click(self, ref: str) -> None:
+            self.clicks += 1
+            if self.clicks <= self.fail:
+                raise StudioError(StudioFailure(ErrorClass.RETRYABLE, "browser_covered", "in the way", "wait"))
+
+        def find(self, _by: str, _value: str, *, name: str | None = None) -> list[dict[str, str]]:
+            return [{"ref": "@e1", "role": "button", "name": str(name)}]
+
+    ok = Stub(fail=2)
+    _slow_adapter(ok).click_named("generate_button")
+    assert ok.clicks == 3 and ok.now == pytest.approx(2 * flow.COVERED_WAIT_SEC)
+    stuck = Stub(fail=99)
+    with pytest.raises(StudioError):
+        _slow_adapter(stuck).click_named("generate_button")
+    assert stuck.clicks == flow.COVERED_TRIES
+
+
+def test_flow_download_takes_the_card_that_shows_this_shots_prompt(tool_env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live (3 Dec 2026): the first Download button was another shot's clip or an uploaded cast photo."""
+    tool_env.set_state(url="https://flow.test/", cards=1)
+    monkeypatch.setattr(tools.shots, "register_take", lambda *a, **k: {"ok": True, "take_id": "t1", "verdict": "PASS"})
+    done = tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")
+    assert done["status"] == "downloaded"
+    evals = [c["cmd"][1] for c in tool_env.calls() if c["cmd"][0] == "eval" and "data-agstudio-download" in c["cmd"][1]]
+    prompt, _shot = tools._shot_prompt(tool_env.project, "shot_06")
+    assert len(evals) == 1 and json.dumps(re.sub(r"\s+", "", prompt)) in evals[0]
+    clicks = [c["cmd"][1] for c in tool_env.calls() if c["cmd"][0] == "click"]
+    assert '[data-agstudio-download="1"]' in clicks
+
+
+def test_flow_download_says_so_when_the_shots_clip_is_not_on_the_page(tool_env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    tool_env.set_state(url="https://flow.test/", cards=1)
+    monkeypatch.setenv("FAKE_AB_CARDS", "0")
+    with pytest.raises(StudioError) as err:
+        tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")
+    assert err.value.failure.code == "flow_clip_not_found" and err.value.failure.error_class is ErrorClass.RETRYABLE
+
+
+def test_direct_download_with_a_prompt_clicks_that_cards_button(env: Env) -> None:
+    shipped = {**SELECTORS, "selectors": {**SELECTORS["selectors"], "download_720p": None, "download_360p": None}}
+    fa = flow.FlowAdapter(env.browser(), shipped)
+    fa.open_project()
+    dest = fa.download_original(env.dir / "out" / "card.mp4", prompt="A cinematic shot\nof chai.")
+    assert dest.is_file()
+    clicks = [c["cmd"][1] for c in env.calls() if c["cmd"][0] == "click"]
+    assert clicks[-1] == '[data-agstudio-download="1"]'
+    marks = [c["cmd"][1] for c in env.calls() if c["cmd"][0] == "eval" and "data-agstudio-download" in c["cmd"][1]]
+    assert len(marks) == 1 and '"Acinematicshotofchai."' in marks[0]

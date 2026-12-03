@@ -807,3 +807,17 @@ def test_absolute_paths_outside_the_project_are_still_rejected(world, clip, tmp_
     with pytest.raises(StudioError) as exc:
         production_tools.studio_take_register(project_dir=str(root), shot_id="s01", path="../c.mp4")
     assert _code(exc) == "unsafe_path"
+
+
+def test_a_vertical_film_makes_vertical_clips_and_says_so_in_hand_offs(world, clip):
+    """0.3.1: shots always went out as 16:9, even for a 9:16 short."""
+    root, fake = world
+    data = _read(root)
+    data["aspect_ratio"] = "9:16"
+    (root / "movie.manifest.json").write_text(json.dumps(data))
+    _approve(root, clip)
+    shots.generate_shot(root, "s01", lane="K")
+    body = next(r for r in fake.requests if r["kind"] == "video")["body"]
+    assert body["response_format"]["aspect_ratio"] == "9:16"
+    shots.generate_shot(root, "s01", lane="H")
+    assert "frame shape 9:16" in (root / "handoff/shots.md").read_text()

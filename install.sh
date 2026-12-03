@@ -11,8 +11,11 @@
 # Re-running is safe: it reinstalls or upgrades in place. No telemetry, no other downloads.
 
 # Pinned versions. Override from the environment, e.g. AGSTUDIO_VERSION=0.3.1 sh install.sh
-AGSTUDIO_VERSION="${AGSTUDIO_VERSION:-0.3.0}"
+AGSTUDIO_VERSION="${AGSTUDIO_VERSION:-0.3.1}"
 UV_VERSION="${UV_VERSION:-0.13.12}"
+# Right after a release PyPI can take a minute to show the new version everywhere: retry a few times.
+INSTALL_TRIES="${AGSTUDIO_INSTALL_TRIES:-5}"
+INSTALL_WAIT="${AGSTUDIO_INSTALL_WAIT:-20}"
 
 set -eu
 # pipefail is not in every POSIX sh; turn it on only where it exists.
@@ -46,7 +49,12 @@ trap on_exit EXIT
 # Reject odd version strings before they reach a URL or a command line.
 case "$AGSTUDIO_VERSION$UV_VERSION" in
   *[!0-9A-Za-z.+!-]*) fail "AGSTUDIO_VERSION or UV_VERSION has unexpected characters." \
-    "unset them, or set plain versions such as 0.3.0." ;;
+    "unset them, or set plain versions such as 0.3.1." ;;
+esac
+
+case "$INSTALL_TRIES$INSTALL_WAIT" in
+  ''|*[!0-9]*) fail "AGSTUDIO_INSTALL_TRIES or AGSTUDIO_INSTALL_WAIT is not a whole number." \
+    "unset them, or set plain numbers such as 5 and 20." ;;
 esac
 
 # Make the usual user-level install folders visible for the rest of this script.
@@ -90,9 +98,25 @@ fi
 say ""
 say "Step 2 of 3: installing Antigravity Studio $AGSTUDIO_VERSION..."
 say "  (If you have no Python 3.12, uv downloads one just for this tool. Nothing else changes.)"
-"$UV_BIN" tool install --python 3.12 --force "antigravity-studio==${AGSTUDIO_VERSION}" ||
-  fail "uv could not install antigravity-studio $AGSTUDIO_VERSION." \
-    "check your internet connection, then run this installer again."
+install_agstudio() {
+  try=1
+  while :; do
+    # After the first try, --refresh makes uv ask PyPI again instead of trusting its cached index.
+    if [ "$try" -eq 1 ]; then
+      "$UV_BIN" tool install --python 3.12 --force "antigravity-studio==${AGSTUDIO_VERSION}" && return 0
+    else
+      "$UV_BIN" tool install --python 3.12 --force --refresh "antigravity-studio==${AGSTUDIO_VERSION}" && return 0
+    fi
+    [ "$try" -ge "$INSTALL_TRIES" ] && return 1
+    say "  PyPI may still be publishing version $AGSTUDIO_VERSION (this can take a minute after a release)."
+    say "  Trying again in ${INSTALL_WAIT} seconds (attempt $((try + 1)) of $INSTALL_TRIES)..."
+    sleep "$INSTALL_WAIT"
+    try=$((try + 1))
+  done
+}
+install_agstudio ||
+  fail "uv could not install antigravity-studio $AGSTUDIO_VERSION after $INSTALL_TRIES tries." \
+    "check your internet connection, wait a few minutes, then run this installer again."
 
 # Make sure the tool folder is on PATH for new terminals too (safe to repeat).
 "$UV_BIN" tool update-shell >/dev/null 2>&1 || true
