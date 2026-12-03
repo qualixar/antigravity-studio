@@ -482,3 +482,54 @@ def test_judge_model_prefers_catalog_flash(fake, tmp_path, monkeypatch):
 
 def test_png_bytes_helper_is_valid():
     assert Image.open(__import__("io").BytesIO(png_bytes())).size == (96, 54)
+
+
+# --------------------------------------------------------------------------- never pay twice (pre-release review)
+
+
+def test_a_dropped_billable_post_is_never_sent_twice(fake, tmp_path, monkeypatch):
+    """A timeout after the request left may mean Google accepted it: no blind retry of a paid POST."""
+    real = google_media._urlopen
+    posts = {"n": 0}
+
+    def drop(request, timeout):
+        if request.get_method() == "POST":
+            posts["n"] += 1
+            raise TimeoutError("read timed out")
+        return real(request, timeout=timeout)
+
+    monkeypatch.setattr(google_media, "_urlopen", drop)
+    with pytest.raises(StudioError) as exc:
+        _image(tmp_path, project=tmp_path / "p")
+    assert posts["n"] == 1
+    failure = _failure(exc)
+    assert failure.error_class is ErrorClass.RETRYABLE and failure.code == "request_outcome_unknown"
+    assert "budget status" in failure.action
+
+
+def test_a_poll_failure_after_acceptance_keeps_the_remote_id_and_recovers_without_paying(
+        fake, tmp_path, monkeypatch, video_bytes):
+    project = tmp_path / "p"
+    fake.queue["video"].append((200, {"id": "v1_flaky", "status": "in_progress"}))
+    fake.stored["v1_flaky"] = {"id": "v1_flaky", "status": "completed", "steps": [{
+        "type": "model_output", "content": [{"type": "video", "mime_type": "video/mp4",
+                                             "data": base64.b64encode(video_bytes).decode()}]}]}
+    real_wait = google_media._wait_if_running
+    state = {"boom": True}
+
+    def flaky_wait(resp, key, project_dir=None):
+        if state["boom"]:
+            state["boom"] = False
+            raise StudioError(google_media._remote_lost())  # any RETRYABLE failure while polling
+        return real_wait(resp, key, project_dir)
+
+    monkeypatch.setattr(google_media, "_wait_if_running", flaky_wait)
+    with pytest.raises(StudioError):
+        _video(tmp_path, project)
+    states = [r["state"] for r in ops.OperationLedger(project).all()] if hasattr(ops.OperationLedger, "all") else None
+    assert fake.count("video") == 1
+    result = _video(tmp_path, project)
+    assert result["ok"] and result["interaction_id"] == "v1_flaky"
+    assert fake.count("video") == 1  # recovered by id: no second billable POST
+    assert len(budget.status(project)["recent"]) == 1
+    assert states is None or ops.STATE_ATTACHED in states

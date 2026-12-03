@@ -21,8 +21,10 @@ import os
 import re
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +35,7 @@ from antigravity_studio.errors import (
     ErrorClass,
     StudioError,
     StudioFailure,
+    classify_exception,
     classify_http,
     redact,
 )
@@ -118,8 +121,57 @@ def _send(method: str, url: str, key: str, body: dict[str, Any] | None, timeout:
         return response.read()
 
 
+# A billable POST may be retried only when Google clearly refused it before starting work (lead fix after
+# the pre-release review, 3 Dec): a timeout or dropped connection may mean the job was accepted and billed.
+SAFE_POST_RETRY_STATUS = frozenset({429, 503})
+
+
+class _PostOutcomeUnknown(Exception):
+    def __init__(self, failure: StudioFailure) -> None:
+        super().__init__(failure.message)
+        self.failure = failure
+
+
+def _send_post(url: str, key: str, body: dict[str, Any] | None, timeout: float) -> bytes:
+    try:
+        return _send("POST", url, key, body, timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code in SAFE_POST_RETRY_STATUS:
+            raise
+        failure = classify_exception(exc)
+    except Exception as exc:  # noqa: BLE001 - every other outcome is judged below
+        failure = classify_exception(exc)
+    if failure.error_class is ErrorClass.RETRYABLE:
+        raise _PostOutcomeUnknown(failure)
+    raise StudioError(failure)
+
+
+def _post_classify(exc: Exception) -> StudioFailure:
+    if isinstance(exc, _PostOutcomeUnknown):  # stop the loop: never send a billable request twice blindly
+        return replace(exc.failure, error_class=ErrorClass.INTERNAL)
+    if isinstance(exc, StudioError):
+        return exc.failure
+    return classify_exception(exc)
+
+
+def _call_with_retry(method: str, url: str, key: str, body: dict[str, Any] | None, timeout: float) -> bytes:
+    if method != "POST":
+        return run_with_retry(lambda: _send(method, url, key, body, timeout), policy=RETRY_POLICY)
+    try:
+        return run_with_retry(lambda: _send_post(url, key, body, timeout), policy=RETRY_POLICY,
+                              classify=_post_classify)
+    except StudioError as exc:
+        cause = exc.__cause__
+        if isinstance(cause, _PostOutcomeUnknown):
+            raise StudioError(replace(
+                cause.failure, code="request_outcome_unknown",
+                message="The connection to Google dropped after the request was sent, so it may already be running.",
+                action="Wait a minute, check the budget status, then run the step again.")) from exc
+        raise
+
+
 def _json_call(method: str, url: str, key: str, body: dict[str, Any] | None, timeout: float) -> dict[str, Any]:
-    raw = run_with_retry(lambda: _send(method, url, key, body, timeout), policy=RETRY_POLICY)
+    raw = _call_with_retry(method, url, key, body, timeout)
     try:
         parsed = json.loads(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as exc:
@@ -356,7 +408,12 @@ def _run_paid(
         _write_bytes_atomic(out_path, payload)
     except StudioError as exc:
         if ledger is not None and ledger_key is not None:
-            ledger.fail(ledger_key, exc.failure)
+            record = ledger.get(ledger_key) or {}
+            # Google already accepted (and billed) this job: a transient poll or download failure must keep the
+            # remote id, so the next run fetches the result instead of paying again (pre-release review fix).
+            keep = record.get("state") == STATE_ATTACHED and exc.failure.error_class is ErrorClass.RETRYABLE
+            if not keep:
+                ledger.fail(ledger_key, exc.failure)
         raise
     quota.record(model)  # only a call that succeeded uses up a request
     result = {
