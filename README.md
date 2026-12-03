@@ -82,6 +82,34 @@ the agent never grades its own homework.
 
 ## Install in one minute
 
+### For everyone (one line to your AI agent)
+
+Open Claude Code or Google Antigravity and paste this one line:
+
+```text
+Install Antigravity Studio for me: follow https://github.com/qualixar/antigravity-studio/blob/main/SETUP.md exactly, then run agstudio setup and walk me through it.
+```
+
+The agent installs the studio, asks you a few plain questions and checks that everything works.
+
+Prefer to install it yourself? These installers need nothing pre-installed, run inside your own user folder and
+never ask for an administrator password. macOS and Linux:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/qualixar/antigravity-studio/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/qualixar/antigravity-studio/main/install.ps1 | iex
+```
+
+**Privacy:** no telemetry. Your Google API key is kept in your operating system's keychain, and your Google login
+stays in your own browser. Hindi quick start: [docs/quickstart-hi.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/quickstart-hi.md).
+
+### With uv (for developers)
+
 You need nothing pre-installed except [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`,
 or `winget install astral-sh.uv`). FFmpeg comes **bundled** with the package, so there is no Homebrew step and
 nothing changes on your system.
@@ -90,7 +118,7 @@ nothing changes on your system.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| Studio engine, CLI and MCP server (22 tools, FFmpeg bundled) | Yes | Yes | Yes |
+| Studio engine, CLI and MCP server (FFmpeg bundled) | Yes | Yes | Yes |
 | Google Antigravity plugin (App, IDE, CLI) | Yes | Yes | Yes |
 | Claude Code, Cursor and any other MCP client | Yes | Yes | Yes |
 | Gemini app Local MCP connector | Yes, in Task mode | Not yet: the Windows app's Task mode has no Local MCP connector (December 2026) | No desktop app |
@@ -100,9 +128,7 @@ nothing changes on your system.
 Every release is tested on macOS, Windows and Linux with Python 3.11 to 3.13. On Windows or Linux, use Google
 Antigravity or Claude Code; the studio, its tools and its gates are the same everywhere.
 
-**Not technical?** Open Google Antigravity and paste:
-
-> Set up Antigravity Studio from https://github.com/qualixar/antigravity-studio by following its SETUP.md.
+**Not technical?** Use the one-line prompt at the top of this section.
 
 ### Google Antigravity (native plugin: skill + director agent + MCP)
 
@@ -247,7 +273,11 @@ agstudio render-reel my-project --avatar avatar/take3.mp4 --top motion/explainer
   without audio is refused. Music is sidechain-ducked under the voice, then the mix is two-pass normalised to
   -13 LUFS with a -1 dBTP ceiling.
 
-## All 22 MCP tools
+<a id="all-22-mcp-tools"></a>
+
+## MCP tools
+
+Every tool is also an `agstudio` command, and every command takes `--json` for scripts and agents. The full, generated list of commands and options is in [docs/cli.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md). The table below covers the core tools.
 
 | Tool | CLI | Purpose |
 |---|---|---|
@@ -287,7 +317,13 @@ Generation happens in Google's tools under your own account and plan.
 | [Reliability gates](https://github.com/qualixar/antigravity-studio/blob/main/docs/reliability-gates.md) | Every check, threshold and how to fix a FAIL |
 | [Movie engine](https://github.com/qualixar/antigravity-studio/blob/main/docs/movie-engine.md) | Full `movie.manifest.json` reference |
 | [Shorts and Reels](https://github.com/qualixar/antigravity-studio/blob/main/docs/shorts-and-reels.md) | Layout, safe zones, voice rules |
-| [MCP tools and CLI](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md) | All 22 tools with parameters |
+| [MCP tools and CLI](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md) | Every tool with parameters |
+| [Command reference](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md) | Every `agstudio` command, with `--json` output and error classes |
+| [Cast Lock](https://github.com/qualixar/antigravity-studio/blob/main/docs/cast-lock.md) | How faces, clothes and places stay the same, and what UNSCORABLE means |
+| [Access lanes](https://github.com/qualixar/antigravity-studio/blob/main/docs/access-lanes.md) | Flow, API key, hand-off; what a free key covers; spend cap |
+| [Lane F browser](https://github.com/qualixar/antigravity-studio/blob/main/docs/browser.md) | The studio Chrome profile, assisted mode and challenges |
+| [Automation](https://github.com/qualixar/antigravity-studio/blob/main/docs/automation.md) | n8n, Make, Zapier and shell scripts with `--json` |
+| [Hindi quick start](https://github.com/qualixar/antigravity-studio/blob/main/docs/quickstart-hi.md) | हिंदी में जल्दी शुरुआत |
 | [Architecture](https://github.com/qualixar/antigravity-studio/blob/main/docs/architecture.md) | State, receipts, fingerprints, modules |
 | [Troubleshooting](https://github.com/qualixar/antigravity-studio/blob/main/docs/troubleshooting.md) | Fixes for common failures |
 

@@ -20,7 +20,7 @@ import wave
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import keystore
+from antigravity_studio import keystore, lanes
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.google_catalog import DEFAULT_BASE_URL, REQUEST_TIMEOUT_SEC, _check_base_url
 from antigravity_studio.hashing import (
@@ -42,10 +42,7 @@ MAX_TEXT_CHARS = 2000
 VOICES_FILE = "voices.json"
 BASE_URL = DEFAULT_BASE_URL  # tests point this at a local fake server
 POLICY = DEFAULT_POLICY
-FREE_TIER_NOTICE = (
-    "On Google's free tier, the text you send may be used to improve Google's products. "
-    "Paid-tier requests are not."
-)
+FREE_TIER_NOTICE = lanes.FREE_TIER_NOTICE
 _VOICE_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
