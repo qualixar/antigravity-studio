@@ -270,6 +270,11 @@ def run_cast_drift_gate(project_dir: Path, shot_id: str | None = None) -> dict[s
 
 def run_all_gates(project_dir: Path, *, master_rel: str = "exports/master.mp4") -> dict[str, Any]:
     """Run all 7 fail-closed reliability gates under project lock and bind exports/gates.json to SHA-256."""
+    from antigravity_studio import manifest_router
+
+    routed = manifest_router.route("verify_all", project_dir, master_rel=master_rel)
+    if routed is not None:
+        return routed
     with project_lock(project_dir):
         return _run_all_gates_locked(project_dir, master_rel=master_rel)
 

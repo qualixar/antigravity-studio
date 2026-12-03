@@ -8,7 +8,7 @@
   "properties": {
     "schema_version": { "type": "string", "const": "1.0.0" },
     "artifact_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
-    "stage": { "type": "string", "enum": ["research", "brand_dna", "website", "cast", "shot", "score", "hyperframes", "master"] },
+    "stage": { "type": "string", "enum": ["research", "brand_dna", "style_bible", "website", "cast", "product", "plate", "keyframe", "frame_bridge", "shot", "score", "dialogue", "sfx", "hyperframes", "master"] },
     "tool": { "type": "string", "minLength": 1 },
     "model": { "type": "string", "minLength": 1 },
     "file_path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+$" },

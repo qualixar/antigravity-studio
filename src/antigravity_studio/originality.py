@@ -202,7 +202,7 @@ def verify_copyright(project_dir: Path) -> dict[str, Any]:
     waived: list[dict[str, str]] = []
     sources: list[tuple[str, dict[str, Any]]] = []
 
-    for name in ("studio.manifest.json", "movie.manifest.json"):
+    for name in ("studio.manifest.json", "movie.manifest.json", "faceless.manifest.json"):
         obj, err = _load_json_object(project_dir / name)
         if err:
             issues.append(err)
