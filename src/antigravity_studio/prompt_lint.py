@@ -1,0 +1,144 @@
+"""Gate 1B: zero-API, deterministic prompt linter for Flow / Veo / avatar prompts.
+
+Catches the failure modes that burn paid generations: real-person names, literal camera gear on avatar
+shots, prompts that lean on earlier shots, a missing Avoid list, and reference-count overflow.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from antigravity_studio.model_caps import MODEL_CAPS, check_refs
+
+SHOT_KINDS = ("generic", "avatar")
+# Flow renders these literally on avatar shots (a visible camera, a news set).
+AVATAR_BANNED_TERMS = (
+    "newsroom", "breaking news", "camera", "tripod", "sony fx3", "50mm lens", "dslr", "gimbal",
+)
+# Prompts are self-contained: Flow treats every prompt on its own.
+NOT_SELF_CONTAINED_TERMS = ("same as before", "as before", "previous shot")
+# Matches an "Avoid:" list anywhere (the built-in template appends it inline at the end).
+_AVOID_RE = re.compile(r"\bavoid\s*:", re.IGNORECASE)
+GATE_ID = "gate_1b_prompt_lint"
+
+
+@dataclass(frozen=True)
+class LintResult:
+    ok: bool
+    errors: tuple[str, ...]
+    warnings: tuple[str, ...]
+
+
+def _has_term(text: str, term: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def _term_errors(text: str, terms: tuple[str, ...], template: str) -> list[str]:
+    return [template.format(term=t) for t in terms if t.strip() and _has_term(text, t.strip())]
+
+
+def _ref_errors(model_id: str, ref_counts: dict[str, Any]) -> list[str]:
+    try:
+        return check_refs(
+            model_id,
+            {str(k): int(v) for k, v in dict(ref_counts.get("characters", {})).items()},
+            int(ref_counts.get("objects", 0)),
+            int(ref_counts.get("styles", 0)),
+        )
+    except ValueError as exc:
+        return [str(exc)]
+    except (TypeError, AttributeError):
+        return ["ref_counts is malformed (expected characters dict, objects int, styles int)"]
+
+
+def lint_prompt(
+    text: str,
+    *,
+    shot_kind: str = "generic",
+    model_id: str | None = None,
+    ref_counts: dict[str, Any] | None = None,
+    forbidden_terms: tuple[str, ...] | list[str] = (),
+) -> LintResult:
+    """Lint one prompt. ref_counts is {"characters": {name: n}, "objects": int, "styles": int}."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    if shot_kind not in SHOT_KINDS:
+        errors.append(f"unknown shot_kind '{shot_kind}' (use one of {SHOT_KINDS})")
+    errors += _term_errors(text, tuple(forbidden_terms), "forbidden term '{term}' (real-person or banned name)")
+    if shot_kind == "avatar":
+        errors += _term_errors(text, AVATAR_BANNED_TERMS, "avatar prompt contains '{term}' (Flow renders it literally)")
+    errors += _term_errors(
+        text, NOT_SELF_CONTAINED_TERMS, "'{term}': prompts must be self-contained, restate the continuity block")
+    if not _AVOID_RE.search(text):
+        errors.append("missing 'Avoid:' line")
+    if ref_counts is not None:
+        if model_id is None:
+            warnings.append("ref_counts given without model_id; reference caps not checked")
+        else:
+            errors += _ref_errors(model_id, ref_counts)
+    elif model_id is not None and model_id not in MODEL_CAPS:
+        warnings.append(f"model '{model_id}' has no reference caps on file")
+    return LintResult(ok=not errors, errors=tuple(errors), warnings=tuple(warnings))
+
+
+def _gate(passed: bool, summary: str, metrics: dict[str, Any], issues: list[str]) -> dict[str, Any]:
+    return {
+        "gate_id": GATE_ID,
+        "name": "Prompt Lint Gate",
+        "passed": passed,
+        "summary": summary,
+        "metrics": metrics,
+        "issues": issues,
+    }
+
+
+def _shot_ref_counts(shot: dict[str, Any]) -> dict[str, Any] | None:
+    refs = shot.get("cast_refs")
+    if not isinstance(refs, list) or not isinstance(shot.get("model"), str):
+        return None
+    return {"characters": {str(r): 1 for r in refs}, "objects": 0, "styles": 0}
+
+
+def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Lint every shots[] prompt ("prompt" or "shot_prompt") and return a gate-style dict."""
+    shots = manifest.get("shots") if isinstance(manifest, dict) else None
+    if not isinstance(shots, list) or not shots:
+        return _gate(False, "No shots[] to lint.", {"shots_checked": 0, "shots_failed": 0},
+                     ["manifest has no shots[] list"])
+    forbidden = tuple(str(t) for t in manifest.get("forbidden_terms", ()) or ())
+    issues: list[str] = []
+    warnings: list[str] = []
+    checked = failed = 0
+    for index, shot in enumerate(shots):
+        if not isinstance(shot, dict):
+            issues.append(f"shots[{index}]: not an object")
+            failed += 1
+            continue
+        sid = str(shot.get("id", f"shots[{index}]"))
+        prompt = shot.get("prompt", shot.get("shot_prompt"))
+        if not isinstance(prompt, str) or not prompt.strip():
+            issues.append(f"{sid}: no prompt text")
+            failed += 1
+            continue
+        checked += 1
+        model = shot.get("model") if shot.get("model") in MODEL_CAPS else None
+        res = lint_prompt(
+            prompt,
+            shot_kind=str(shot.get("shot_kind", "generic")),
+            model_id=model,
+            ref_counts=_shot_ref_counts(shot) if model else None,
+            forbidden_terms=forbidden,
+        )
+        warnings += [f"{sid}: {w}" for w in res.warnings]
+        if not res.ok:
+            failed += 1
+            issues += [f"{sid}: {e}" for e in res.errors]
+    passed = not issues
+    return _gate(
+        passed,
+        f"Linted {checked}/{len(shots)} shot prompt(s); {len(issues)} issue(s).",
+        {"shots_checked": checked, "shots_failed": failed, "warnings": warnings},
+        issues,
+    )
