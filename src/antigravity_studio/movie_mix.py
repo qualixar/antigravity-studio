@@ -126,6 +126,12 @@ def _normalize_shots(
     return concat_lines, upstream, None, luma_report
 
 
+def _receipted_paths(state: dict[str, Any]) -> set[str]:
+    """Project-relative paths that ever got a SHA-256 receipt."""
+    return {Path(str(r["file_path"])).as_posix() for r in state.get("receipts", {}).values()
+            if isinstance(r, dict) and r.get("file_path")}
+
+
 def _loudness_findings(loud: dict[str, Any], target: float, max_tp: float) -> tuple[list[str], list[str]]:
     """Split loudness verification into hard issues and warnings (peak-bound quiet mixes only warn)."""
     issues: list[str] = []
@@ -202,15 +208,23 @@ def movie_mix(
                 extra_inputs.append(("sfx", path, float(cue.get("gain_db", -6.0)), delay, False))
             else:
                 missing.append(cue["path"])
+    recorded = _receipted_paths(load_state(project_dir))
+    skipped_stems: list[str] = []
+    lost_stems: list[str] = []
     for stem in manifest["audio"]["music_stems"]:
         path = safe_resolve_inside(project_dir, stem["path"])
         if path.is_file():
             extra_inputs.append(("mus", path, float(stem.get("gain_db", -6.0)), None, True))
+        elif Path(stem["path"]).as_posix() in recorded:
+            lost_stems.append(stem["path"])  # it existed once: lost or deleted, never silently skipped
         else:
-            missing.append(stem["path"])
-    if missing:
-        return {"ok": False, "error": "Referenced audio files are missing (add them or remove the entries).",
-                "missing": missing}
+            skipped_stems.append(stem["path"])  # a placeholder nobody has generated yet (the movie template)
+    if missing or lost_stems:
+        error = "Referenced audio files are missing (add them or remove the entries)."
+        if lost_stems:
+            error = (f"Music stem(s) {', '.join(lost_stems)} have a SHA-256 receipt but the file is gone. Restore the "
+                     "file from your backup, then run the final cut again.")
+        return {"ok": False, "error": error, "missing": [*missing, *lost_stems]}
 
     work = project_dir / "exports" / "_movie"
     with project_lock(project_dir):
@@ -298,6 +312,10 @@ def movie_mix(
         silent = bool(norm.get("silent"))
         lufs_used = float(norm.get("target_lufs_used", lufs))
         warnings = list(norm.get("warnings", []))
+        if skipped_stems:
+            warnings.append(
+                f"Music stem(s) not found, so the cut has no music from them: {', '.join(skipped_stems)}. Generate "
+                "them in Flow Music (see PROMPTS.md), save them there, and run the final cut again to add music.")
         if not silent:
             loud_issues, loud_warnings = _loudness_findings(loud, lufs_used, max_tp)
             issues += loud_issues
@@ -328,6 +346,7 @@ def movie_mix(
             "sfx_files": len(buses["sfx"]),
             "music_stems": len(buses["mus"]),
             "music_ducked": bool(buses["mus"]),
+            "music_stems_skipped": skipped_stems,
             "unassigned_sfx": unassigned_sfx,
             "luma_match": luma_report if luma_match else None,
             "jl_cuts": jl_report,

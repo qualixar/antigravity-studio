@@ -90,7 +90,8 @@ def render_prompts_markdown(manifest: dict[str, Any]) -> str:
         ]
     stems = manifest["audio"]["music_stems"]
     if stems:
-        out += ["", "## Music (Flow Music)"]
+        out += ["", "## Music (Flow Music)", "",
+                "Optional: until a stem exists, the final cut goes ahead without music and says which stems are missing."]
         out += [f"- `{s['path']}`: {s.get('prompt', s['license'])}" for s in stems]
     sfx = [(s["id"], c) for s in manifest["shots"] for c in s["sfx_cues"]]
     if sfx:
@@ -157,7 +158,8 @@ def movie_status(project_dir: Path) -> dict[str, Any]:
         first = next(sid for sid, ok in shots.items() if not ok)
         nxt = f"Generate {first} (see PROMPTS.md), then `agstudio ingest` or `agstudio receipt` it."
     elif missing_stems:
-        nxt = f"Add Flow Music stems: {missing_stems}"
+        nxt = (f"Add Flow Music stems {missing_stems} (see PROMPTS.md), or continue: `agstudio cut final` "
+               "goes ahead without music and lists them.")
     else:
         nxt = "Run `agstudio movie cast-check`, then `agstudio movie mix`."
     return {
