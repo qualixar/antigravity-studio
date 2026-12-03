@@ -77,6 +77,7 @@ include = [
   ".antigravity/**",
   "plugin/**",
   "scripts/setup.sh",
+  "scripts/gen_cli_docs.py",
   "install.sh",
   "install.ps1",
   "tests/**",
