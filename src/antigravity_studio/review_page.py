@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 import html
 import io
-import shlex
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +24,7 @@ from antigravity_studio.project_view import (
     project_path,
     report_judgements,
     safe_file,
+    shell_quote,
     shots_of,
 )
 from antigravity_studio.tool_registry import studio_tool
@@ -67,7 +67,7 @@ def _thumb_uri(path: Path) -> str | None:
 
 
 def _cmd(project: str, template: str, **names: str) -> str:
-    return template.format(project=project, **{k: shlex.quote(v) for k, v in names.items()})
+    return template.format(project=project, **{k: shell_quote(v) for k, v in names.items()})
 
 
 def _score(value: Any) -> str:
@@ -141,7 +141,7 @@ def _shot_card(project_dir: Path, shot: dict[str, Any]) -> str:
 
 
 def _shot_section(project_dir: Path, shot: dict[str, Any]) -> str:
-    project = shlex.quote(str(project_dir))
+    project = shell_quote(str(project_dir))
     shot_id = str(shot.get("id", "?"))
     approve = _cmd(project, "agstudio storyboard approve --project-dir {project} --shot-ids {shot}", shot=shot_id)
     reshoot = _cmd(project, "agstudio shot reshoot --project-dir {project} --shot-id {shot} --reason \"describe what to fix\"", shot=shot_id)

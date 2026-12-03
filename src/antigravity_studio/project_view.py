@@ -6,6 +6,9 @@ field exists. Nothing in this module writes.
 
 from __future__ import annotations
 
+import os
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,15 @@ MANIFEST_NAMES = ("movie.manifest.json", "faceless.manifest.json")
 # Take gates name the face check "face_identity"; the review page and Gate 2A call it "face".
 DIMENSION_ALIASES = {"face_identity": "face"}
 DEFAULT_SHOT_SEC = 5.0
+
+
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+def shell_quote(value: str) -> str:
+    """Quote one argument for the shell the user pastes it into: cmd/PowerShell on Windows, POSIX otherwise."""
+    return subprocess.list2cmdline([value]) if _is_windows() else shlex.quote(value)
 
 
 def fix_input(code: str, message: str, action: str) -> StudioError:

@@ -13,6 +13,7 @@ from antigravity_studio.movie_blank import build_blank_template
 from antigravity_studio.movie_manifest import validate_movie_manifest
 from antigravity_studio.tool_registry import call_tool, registered_tools
 from tests.production_helpers import install_vault, make_project
+from tests.test_v03_library_voices import library_env  # noqa: F401  (pytest fixture)
 
 AVATAR_PROMPT = "Rudra speaks to us on a Sony FX3 in a newsroom. Avoid: text."
 
@@ -308,3 +309,53 @@ def test_cast_generate_on_a_lane_that_is_not_k_writes_prompts_and_spends_nothing
     res = _cast(tmp_path / "p", generate=True)
     assert calls == [] and res["generated"] is False and res["lane"] == "F"
     assert (tmp_path / "p" / res["handoff_prompts"]).is_file() and "lane F" in res["next_step"]
+
+
+# --------------------------------------------------------------------------- 21: commands quote for the user's shell
+
+
+def test_shell_quote_follows_the_platform(monkeypatch):
+    from antigravity_studio import project_view
+
+    path = r"C:\Users\My Name\film"
+    monkeypatch.setattr(project_view, "_is_windows", lambda: True)
+    assert project_view.shell_quote(path) == '"C:\\Users\\My Name\\film"'
+    assert project_view.shell_quote("s01") == "s01"
+    monkeypatch.setattr(project_view, "_is_windows", lambda: False)
+    assert project_view.shell_quote("/tmp/My Name/film") == "'/tmp/My Name/film'"
+
+
+def test_review_page_commands_use_windows_quoting_on_windows(monkeypatch, tmp_path: Path):
+    from antigravity_studio import project_view
+    from antigravity_studio.review_page import studio_review_page
+
+    (tmp_path / "My Film").mkdir()
+    root = _report_project(tmp_path / "My Film")
+    monkeypatch.setattr(project_view, "_is_windows", lambda: True)
+    studio_review_page(project_dir=str(root))
+    html = (root / "review/index.html").read_text(encoding="utf-8")
+    assert "--project-dir &#x27;" not in html and f'--project-dir "{root}"' in html.replace("&quot;", '"')
+
+
+# --------------------------------------------------------------------------- 19: library use gives a runnable command
+
+
+def test_library_use_returns_a_complete_cast_create_command(library_env):  # noqa: F811
+    import shlex
+
+    from antigravity_studio.character_library import studio_library_save, studio_library_use
+    from antigravity_studio.cli import main
+
+    project, entries, tmp = library_env
+    entries["rudra"]["identity_block"] = "RUDRA: tall, grey beard."
+    studio_library_save(project_dir=str(project), cid="rudra")
+    other = tmp / "other project"
+    other.mkdir()
+    command = studio_library_use(project_dir=str(other), cid="rudra")["register"]["command"]
+    argv = shlex.split(command)
+    assert argv[:3] == ["agstudio", "cast", "create"]
+    for flag in ("--name", "--identity-block", "--front"):
+        assert flag in argv
+    assert argv[argv.index("--identity-block") + 1] == "RUDRA: tall, grey beard."
+    assert main(argv[1:]) == 0  # copy-paste runs
+    assert (other / "faceless.manifest.json").is_file()
