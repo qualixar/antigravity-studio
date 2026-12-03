@@ -33,6 +33,13 @@ TOOL_MODULES: tuple[str, ...] = (
     "antigravity_studio.setup_wizard",
     "antigravity_studio.maintenance",
     "antigravity_studio.access_tools",
+    "antigravity_studio.review_page",
+    "antigravity_studio.script_import",
+    "antigravity_studio.templates",
+    "antigravity_studio.character_library",
+    "antigravity_studio.voices",
+    "antigravity_studio.package",
+    "antigravity_studio.export_presets",
 )
 _SCALARS = (str, int, float, bool)
 
