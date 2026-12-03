@@ -98,7 +98,8 @@ def _plan_shot(
     lint = prompt_lint.lint_prompt(
         prompt, model_id=model if model in model_caps.MODEL_CAPS else None,
         ref_counts=counts if model in model_caps.MODEL_CAPS else None,
-        forbidden_terms=tuple(str(t) for t in manifest.get("forbidden_terms") or ()),
+        forbidden_terms=prompt_lint.manifest_forbidden_terms(manifest),
+        shot_kind=prompt_lint.shot_kind_of(shot),
     )
     if not lint.ok:
         raise fix_input("prompt_lint_failed", f"The keyframe prompt for {shot_id} failed its checks.",

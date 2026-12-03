@@ -53,6 +53,22 @@ def _ref_errors(model_id: str, ref_counts: dict[str, Any]) -> list[str]:
         return ["ref_counts is malformed (expected characters dict, objects int, styles int)"]
 
 
+def manifest_forbidden_terms(manifest: dict[str, Any]) -> tuple[str, ...]:
+    """Banned terms at manifest root: ``forbidden_prompt_terms`` (spec name) plus the older ``forbidden_terms``."""
+    found: list[str] = []
+    for key in ("forbidden_prompt_terms", "forbidden_terms"):
+        raw = manifest.get(key) if isinstance(manifest, dict) else None
+        if isinstance(raw, (list, tuple)):
+            found += [str(t) for t in raw if str(t) not in found]
+    return tuple(found)
+
+
+def shot_kind_of(shot: dict[str, Any]) -> str:
+    """The shot's ``shot_kind`` ("avatar" turns on the avatar rules); "generic" when absent."""
+    kind = shot.get("shot_kind") if isinstance(shot, dict) else None
+    return str(kind) if kind else "generic"
+
+
 def lint_prompt(
     text: str,
     *,
@@ -110,7 +126,7 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(shots, list) or not shots:
         return _gate(False, "No shots[] to lint.", {"shots_checked": 0, "shots_failed": 0},
                      ["manifest has no shots[] list"])
-    forbidden = tuple(str(t) for t in manifest.get("forbidden_terms", ()) or ())
+    forbidden = manifest_forbidden_terms(manifest)
     issues: list[str] = []
     warnings: list[str] = []
     checked = failed = 0
@@ -129,7 +145,7 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
         model = shot.get("model") if shot.get("model") in MODEL_CAPS else None
         res = lint_prompt(
             prompt,
-            shot_kind=str(shot.get("shot_kind", "generic")),
+            shot_kind=shot_kind_of(shot),
             model_id=model,
             ref_counts=_shot_ref_counts(shot) if model else None,
             forbidden_terms=forbidden,

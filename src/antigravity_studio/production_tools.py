@@ -147,7 +147,7 @@ def studio_lint_prompts(project_dir: str) -> dict[str, Any]:
 
     root = _root(project_dir)
     manifest = load_manifest(root)
-    forbidden = tuple(str(t) for t in manifest.get("forbidden_terms") or ())
+    forbidden = prompt_lint.manifest_forbidden_terms(manifest)
     rows: list[dict[str, Any]] = []
     for shot in shot_list(manifest):
         refs = vault.shot_refs(root, str(shot["id"]))
@@ -159,7 +159,7 @@ def studio_lint_prompts(project_dir: str) -> dict[str, Any]:
                       + len(refs.get("locations") or []), "styles": 0}
             res = prompt_lint.lint_prompt(
                 prompt, model_id=model if model in model_caps.MODEL_CAPS else None,
-                ref_counts=counts, forbidden_terms=forbidden)
+                ref_counts=counts, forbidden_terms=forbidden, shot_kind=prompt_lint.shot_kind_of(shot))
             rows.append({"shot_id": str(shot["id"]), "kind": kind, "ok": res.ok,
                          "errors": list(res.errors), "warnings": list(res.warnings),
                          "cast": shot_cast(shot)})
