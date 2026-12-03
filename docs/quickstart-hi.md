@@ -56,6 +56,20 @@ Google AI Pro या Ultra प्लान से API key का कोटा �
 
 ## 4. पहला प्रोजेक्ट
 
+सबसे पहले प्रोजेक्ट फ़ोल्डर बनाएँ। यह कमांड फ़ोल्डर के साथ `movie.manifest.json` भी लिखती है, जिसके बिना आगे की कमांड (`template apply`, `review-page`, `package youtube`) नहीं चलतीं:
+
+```bash
+agstudio movie init ~/Movies/meri-film --template blank
+```
+
+अगर आपकी फ़िल्म में चेहरे नहीं हैं (सिर्फ़ तस्वीरें, गति और आवाज़), तो इसकी जगह यह चलाएँ:
+
+```bash
+agstudio faceless init --project-dir ~/Movies/meri-film --title "मेरी पहली फ़िल्म" --n-beats 6
+```
+
+फिर टेम्पलेट लगाएँ:
+
 ```bash
 agstudio templates list
 agstudio template apply --project-dir ~/Movies/meri-film --name short_film
@@ -84,13 +98,15 @@ agstudio voice line --project-dir ~/Movies/meri-film --character rudra --lang hi
 agstudio review-page --project-dir ~/Movies/meri-film
 ```
 
-यह `review/index.html` बनाता है। उसे ब्राउज़र में खोलें: स्टोरीबोर्ड, हर टेक के स्कोर, अब तक का खर्च, और हर चीज़ के लिए मंज़ूर करने या दोबारा शूट करने की कमांड दिखती है। कमांड कॉपी करके चलाएँ। कोई सर्वर नहीं चलता।
+यह कमांड तभी चलती है जब प्रोजेक्ट फ़ोल्डर में कदम 4 वाली manifest फ़ाइल हो। यह `review/index.html` बनाती है। उसे ब्राउज़र में खोलें: स्टोरीबोर्ड, हर टेक के स्कोर, अब तक का खर्च, और हर चीज़ के लिए मंज़ूर करने या दोबारा शूट करने की कमांड दिखती है। कमांड कॉपी करके चलाएँ। कोई सर्वर नहीं चलता।
 
 ## 7. YouTube के लिए तैयार करें
 
+थंबनेल के लिए कम से कम एक स्टोरीबोर्ड फ़्रेम मंज़ूर होना चाहिए। उसके लिए `movie.manifest.json` में हर शॉट का असली प्रॉम्प्ट लिखें (खाली जगह वाला प्रॉम्प्ट कभी जनरेट नहीं होता; `agstudio lint --project-dir ~/Movies/meri-film` जाँच लेता है), फिर क्रम से `agstudio storyboard generate --project-dir ~/Movies/meri-film`, `agstudio keyframes --project-dir ~/Movies/meri-film` (जाँच) और `agstudio storyboard approve --project-dir ~/Movies/meri-film --shot-ids shot_01` चलाएँ (पूरा क्रम: [cast-lock.md](cast-lock.md))।
+
 ```bash
 agstudio package youtube --project-dir ~/Movies/meri-film --title "मेरी पहली फ़िल्म" --description-lang hi
-agstudio export preset --project-dir ~/Movies/meri-film --input exports/master.mp4 --preset shorts_9x16
+agstudio export preset --project-dir ~/Movies/meri-film --input exports/movie_master.mp4 --preset shorts_9x16
 ```
 
 पहली कमांड थंबनेल (1280x720) और चैप्टर बनाती है। दूसरी वीडियो को YouTube (16:9), Shorts (9:16) या Instagram (4:5) के नाप में ढालती है। आवाज़ की ऊँचाई (loudness) दोबारा नहीं बदली जाती।
