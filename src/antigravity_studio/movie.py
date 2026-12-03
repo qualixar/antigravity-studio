@@ -30,6 +30,7 @@ from antigravity_studio.hashing import (
     write_json_atomic,
 )
 from antigravity_studio.media import extract_keyframe, probe_media
+from antigravity_studio.movie_blank import BLANK_ID, build_blank_template
 from antigravity_studio.movie_manifest import (
     MOVIE_MANIFEST,
     estimate_line_end,
@@ -109,14 +110,16 @@ def write_movie_project(
 ) -> dict[str, Any]:
     """Scaffold a multi-character movie project from a built-in original template."""
     project_dir = Path(project_dir).expanduser()
-    if template not in TEMPLATES:
-        return {"ok": False, "error": f"Unknown template '{template}'. Available: {list(TEMPLATES)}"}
+    if template not in (*TEMPLATES, BLANK_ID):
+        return {"ok": False, "error": f"Unknown template '{template}'. Available: {[BLANK_ID, *TEMPLATES]}"}
     if fmt not in ("long", "short"):
         return {"ok": False, "error": "format must be 'long' or 'short'"}
     manifest_path = project_dir / MOVIE_MANIFEST
     if manifest_path.is_file() and not force:
         return {"ok": False, "error": f"{manifest_path} exists; pass --force / force=True to overwrite."}
-    manifest = build_rudra_template(project_id or template, fmt)
+    blank = template == BLANK_ID
+    manifest = (build_blank_template(project_id or "my-film", fmt) if blank
+                else build_rudra_template(project_id or template, fmt))
     check = validate_movie_manifest(manifest)
     if not check["ok"]:
         return {"ok": False, "error": "Template failed validation", "issues": check["issues"]}
@@ -130,7 +133,9 @@ def write_movie_project(
         "manifest_path": str(manifest_path.resolve()),
         "prompts_path": str((project_dir / "PROMPTS.md").resolve()),
         "validation": check,
-        "next_step": "Generate the Cast Vault posters listed in PROMPTS.md into cast/, then each shot into shots/.",
+        "next_step": ("Write the title, logline and each shot prompt in movie.manifest.json (agstudio lint checks "
+                      "them), add characters with cast create, then run stage next." if blank else
+                      "Generate the Cast Vault posters listed in PROMPTS.md into cast/, then each shot into shots/."),
     }
 
 

@@ -278,7 +278,8 @@ def build_parser() -> argparse.ArgumentParser:
     mv_sub = p_mv.add_subparsers(dest="movie_command", required=True)
     m_init = mv_sub.add_parser("init", help="Scaffold a movie project from an original template.")
     m_init.add_argument("project_dir", type=str)
-    m_init.add_argument("--template", default="rudra-monsoon-vigilante")
+    m_init.add_argument("--template", default="rudra-monsoon-vigilante",
+                        help="blank (one empty shot, your own film) or rudra-monsoon-vigilante (the sample)")
     m_init.add_argument("--project-id", default=None)
     m_init.add_argument("--format", choices=["long", "short"], default="long", dest="fmt")
     m_init.add_argument("--force", action="store_true")

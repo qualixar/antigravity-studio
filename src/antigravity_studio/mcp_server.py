@@ -299,8 +299,8 @@ def studio_movie_init(
     format: str = "long",
     force: bool = False,
 ) -> dict[str, Any]:
-    """Scaffold a multi-character movie (Cast Vault of 2-6 locked characters, scenes, up to 30 shots,
-    en-IN + Hindi dialogue) from the original Rudra template, plus a copy-paste PROMPTS.md."""
+    """Scaffold a movie project. template="blank" starts your own film (one empty shot, no cast); the default
+    is the original RUDRA sample (4 characters, 8 shots, en-IN + Hindi), plus a copy-paste PROMPTS.md."""
     return write_movie_project(
         Path(project_dir).expanduser(), project_id=project_id, template=template, fmt=format, force=force
     )
