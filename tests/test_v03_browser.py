@@ -67,24 +67,27 @@ def page():
 
 def name_of(el): return (el["attrs"].get("aria-label") or el["text"]).strip()
 def role_of(el):
-    return el["attrs"].get("role") or {"textarea": "textbox", "button": "button", "li": "listitem"}.get(el["tag"], el["tag"])
+    roles = {"textarea": "textbox", "button": "button", "li": "listitem", "span": "menuitem", "input": "button"}
+    return el["attrs"].get("role") or roles.get(el["tag"], el["tag"])
 
 if cmd[0] == "open":
     state["url"] = cmd[1]; out()
 url, p = page() if state["url"] else (None, None)
 if cmd[0] == "get" and cmd[1] == "url": out({"url": url})
+if cmd[0] == "get" and cmd[1] == "text" and len(cmd) < 3:
+    out(ok=False, error="Missing arguments for: get text\nUsage: agent-browser get text <selector>")
 if cmd[0] == "get" and cmd[1] == "text": out({"text": " ".join(t.strip() for t in p.text if t.strip())})
-if cmd[0] == "find":
-    kind, value = cmd[1], cmd[2]
-    name = cmd[cmd.index("--name") + 1] if "--name" in cmd else None
-    hits = []
+if cmd[0] == "find":  # real 0.45.0: find <locator> <value> <action> [text]; no "list refs" mode
+    out(ok=False, error="Unknown action '--name' for find. Valid actions: click, fill, check, hover, text.")
+if cmd[0] == "snapshot":
+    refs = {}
     for n, el in enumerate(p.els):
-        if kind == "role" and role_of(el) == value and (name is None or name_of(el) == name): hits.append(n)
-        if kind == "text" and el["text"].strip() == value and not el["attrs"].get("aria-label"): hits.append(n)
-        if kind == "label" and el["attrs"].get("aria-label") == value: hits.append(n)
-    count = len(hits) + (state["cards"] if (kind, value) == ("role", "listitem") else 0)
-    if count == 0: out({"count": 0})
-    out({"count": count, "ref": "@e%d" % (hits[0] if hits else 9000)})
+        nm = name_of(el)
+        if nm and el["tag"] not in ("main", "menu", "p"):
+            refs["e%d" % n] = {"role": role_of(el), "name": nm}
+    for k in range(state["cards"]):
+        refs["e%d" % (9000 + k)] = {"role": "listitem", "name": "clip %d" % k}
+    out({"origin": url, "refs": refs, "snapshot": "\n".join('- %s "%s" [ref=%s]' % (v["role"], v["name"], r) for r, v in refs.items())})
 if cmd[0] == "click":
     n = int(cmd[1][2:])
     if n < len(p.els) and name_of(p.els[n]) == "Generate": state["cards"] += 1

@@ -3,7 +3,9 @@
 Every call is ``agent-browser --cdp <port> --json --pin-tab [flags] <command> <args>`` run with an
 argument list (never a shell string), a timeout, and utf-8 decoding. Only commands and flags the
 lead verified on 0.45.0 are used: open, snapshot, click, fill, upload, download, wait, get, screenshot,
-eval, find role|text|label; and the flags --cdp, --json, --pin-tab, --download-path, --input-mode.
+eval; and the flags --cdp, --json, --pin-tab, --download-path, --input-mode. Elements are located by
+reading the accessibility ``snapshot`` (its ``refs`` map of role and name) and acting on the ``@eN``
+ref, because 0.45.0's ``find`` always performs an action and cannot list matches (verified live 3 Dec).
 
 Failures map to the studio error taxonomy: a timeout is RETRYABLE, a missing element is UI_CHANGED,
 a Google check page is CHALLENGE (never retried automatically), a missing binary is FIX_INPUT.
@@ -183,8 +185,8 @@ class AgentBrowser:
     def get_url(self) -> str:
         return _payload_text(self.run(["get", "url"]))
 
-    def get_text(self, selector: str | None = None) -> str:
-        return _payload_text(self.run(["get", "text", *([selector] if selector else [])]))
+    def get_text(self, selector: str = "body") -> str:
+        return _payload_text(self.run(["get", "text", selector]))
 
     def snapshot(self) -> Any:
         return self.run(["snapshot"])
@@ -210,11 +212,31 @@ class AgentBrowser:
     def evaluate(self, script: str) -> Any:
         return self.run(["eval", script])
 
-    def find(self, kind: str, value: str, *, name: str | None = None) -> Any:
-        """Locate elements by role, text or label; returns the raw reply (use ref_of / count_of)."""
+    def find(self, kind: str, value: str, *, name: str | None = None) -> list[dict[str, str]]:
+        """Elements matching a locator, read from the accessibility snapshot: [{"ref": "@e4", ...}].
+
+        ``role``: same role and (when given) the same accessible name. ``text`` / ``label``: the
+        accessible name equals ``value``. Names compare case-insensitively; when nothing is equal, a
+        single element whose name *contains* the wanted text is accepted, never several (no guessing).
+        """
         if kind not in ("role", "text", "label"):
             raise ValueError(f"unsupported locator kind '{kind}'")
-        return self.run(["find", kind, value, *(["--name", name] if name else [])])
+        snap = self.run(["snapshot"])
+        refs = snap.get("refs", {}) if isinstance(snap, dict) else {}
+        wanted = (name if kind == "role" else value)
+        nodes = [(r, n) for r, n in refs.items() if isinstance(n, dict)]
+        if kind == "role":
+            nodes = [(r, n) for r, n in nodes if str(n.get("role", "")) == value]
+        if wanted is None:
+            hits = nodes
+        else:
+            low = wanted.strip().lower()
+            hits = [(r, n) for r, n in nodes if str(n.get("name", "")).strip().lower() == low]
+            if not hits:
+                loose = [(r, n) for r, n in nodes if low and low in str(n.get("name", "")).lower()]
+                hits = loose if len(loose) == 1 else []
+        return [{"ref": "@" + r.lstrip("@"), "role": str(n.get("role", "")), "name": str(n.get("name", ""))}
+                for r, n in hits]
 
     # ------------------------------------------------------------------ challenge detection
 
