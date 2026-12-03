@@ -28,7 +28,7 @@ from typing import Any
 
 from PIL import Image
 
-from antigravity_studio import budget, keystore, model_caps, pricing, progress
+from antigravity_studio import budget, keystore, model_caps, pricing, progress, quota
 from antigravity_studio.errors import (
     ErrorClass,
     StudioError,
@@ -321,11 +321,14 @@ def _run_paid(
     ledger = OperationLedger(project_dir) if project_dir is not None else None
     ledger_key: str | None = None
     recovered: dict[str, Any] | None = None
+    if ledger is None:
+        quota.check(model)
     if ledger is not None and project_dir is not None:
         for attempt in range(MAX_REGENERATIONS):
             ledger_key = _request_key(request, attempt)
             record = ledger.get(ledger_key)
             if record is None:
+                quota.check(model)  # a daily quota stops here, before any budget is reserved
                 budget.check_and_reserve(project_dir, stage, model, est.usd, estimate=est.estimate)
                 ledger.begin(ledger_key, kind, request)
                 break
@@ -341,6 +344,7 @@ def _run_paid(
                     continue
                 break
             if record["state"] == "started":
+                quota.check(model)  # the earlier try never reached Google, so this one is a new request
                 break
         else:
             raise _fix("too_many_regenerations", "This exact request has been generated too many times.",
@@ -354,6 +358,7 @@ def _run_paid(
         if ledger is not None and ledger_key is not None:
             ledger.fail(ledger_key, exc.failure)
         raise
+    quota.record(model)  # only a call that succeeded uses up a request
     result = {
         "ok": True, "path": str(out_path), "sha256": sha256_file(out_path), "model": model,
         "usd": est.usd, "estimate": est.estimate, "basis": est.basis, "interaction_id": interaction_id,
