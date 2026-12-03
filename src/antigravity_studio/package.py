@@ -70,7 +70,7 @@ def best_keyframe(project_dir: Path, shots: list[dict[str, Any]]) -> tuple[dict[
         path = safe_file(project_dir, rel)
         if keyframe_of(shot).get("status") != "approved" or rel is None or path is None:
             continue
-        score = candidate_score(shot, rel)
+        score = candidate_score(shot, rel, project_dir)
         rank = (score if score is not None else -1.0, -index)
         if best is None or rank > best:
             best, pick = rank, (shot, rel, path)

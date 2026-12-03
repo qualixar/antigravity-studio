@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from antigravity_studio import prompt_lint, shots, storyboard
+from antigravity_studio import production_tools, prompt_lint, shots, storyboard
 from antigravity_studio.errors import StudioError
 from antigravity_studio.movie_blank import build_blank_template
 from antigravity_studio.movie_manifest import validate_movie_manifest
@@ -18,6 +18,7 @@ AVATAR_PROMPT = "Rudra speaks to us on a Sony FX3 in a newsroom. Avoid: text."
 
 
 def _call(name: str, **kwargs):
+    assert production_tools.studio_lint_prompts  # importing the module registers the production tools
     spec = next(s for s in registered_tools() if s.name == name)
     return call_tool(spec, kwargs)
 
@@ -97,3 +98,64 @@ def test_faceless_schema_accepts_the_new_optional_fields():
     doc["forbidden_prompt_terms"] = ["x"]
     doc["beats"] = [{**beat, "shot_kind": 7}]
     assert validate_against_schema(doc, "faceless.manifest.schema.json") != []
+
+
+# --------------------------------------------------------------------------- 15: Gate 2A report is shown and ranks
+
+
+def _report_project(tmp_path: Path):
+    from PIL import Image
+
+    from antigravity_studio import keyframe_gate
+    from antigravity_studio.hashing import sha256_file, write_json_atomic
+
+    shots_data = []
+    for n, score in ((1, 0.5), (2, 0.9)):
+        rel = f"keyframes/s0{n}.png"
+        (tmp_path / "keyframes").mkdir(exist_ok=True)
+        Image.new("RGB", (64, 64), (n * 40, 10, 10)).save(tmp_path / rel)
+        shots_data.append({"id": f"s0{n}", "order": n, "keyframe": {"start": rel, "status": "approved"}})
+        report = {"gate_id": "gate_2a_keyframe", "shot_id": f"s0{n}", "keyframe": rel,
+                  "sha256": sha256_file(tmp_path / rel), "status": "PASS",
+                  "judgements": [{"dimension": d, "status": "PASS", "score": score, "reason": f"{d} fine"}
+                                 for d in ("face", "wardrobe", "product", "location", "style")]}
+        write_json_atomic(tmp_path / keyframe_gate.report_rel(f"s0{n}", rel), report)
+    (tmp_path / "movie.manifest.json").write_text(json.dumps({"title": "T", "shots": shots_data}))
+    return tmp_path
+
+
+def test_review_page_shows_the_saved_gate_2a_judgements(tmp_path: Path):
+    from antigravity_studio.review_page import studio_review_page
+
+    root = _report_project(tmp_path)
+    studio_review_page(project_dir=str(root))
+    html = (root / "review/index.html").read_text(encoding="utf-8")
+    assert "not judged" not in html
+    assert "wardrobe fine" in html and "0.90" in html
+
+
+def test_review_page_ignores_a_report_for_a_changed_keyframe(tmp_path: Path):
+    from PIL import Image
+
+    from antigravity_studio.review_page import studio_review_page
+
+    root = _report_project(tmp_path)
+    Image.new("RGB", (64, 64), (255, 255, 255)).save(root / "keyframes/s01.png")  # edited after the gate ran
+    studio_review_page(project_dir=str(root))
+    html = (root / "review/index.html").read_text(encoding="utf-8")
+    assert "not judged" in html and "wardrobe fine" in html  # s01 stale, s02 still judged
+
+
+def test_package_picks_the_keyframe_with_the_best_gate_2a_score(tmp_path: Path):
+    from antigravity_studio.package import studio_package_youtube
+
+    root = _report_project(tmp_path)
+    out = studio_package_youtube(project_dir=str(root), title="Rain test film")
+    assert out["thumbnail_shot"] == "s02"
+
+
+def test_take_face_identity_gate_shows_as_face():
+    from antigravity_studio import project_view
+
+    gates = project_view.judgements_of({"gates": {"face_identity": {"status": "PASS", "score": 0.8}}})
+    assert [g["dimension"] for g in gates] == ["face"]
