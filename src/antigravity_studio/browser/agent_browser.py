@@ -1,0 +1,242 @@
+"""Thin wrapper over the agent-browser CLI (pinned 0.45.0), attached to the studio Chrome by CDP port.
+
+Every call is ``agent-browser --cdp <port> --json --pin-tab [flags] <command> <args>`` run with an
+argument list (never a shell string), a timeout, and utf-8 decoding. Only commands and flags the
+lead verified on 0.45.0 are used: open, snapshot, click, fill, upload, download, wait, get, screenshot,
+eval, find role|text|label; and the flags --cdp, --json, --pin-tab, --download-path, --input-mode.
+
+Failures map to the studio error taxonomy: a timeout is RETRYABLE, a missing element is UI_CHANGED,
+a Google check page is CHALLENGE (never retried automatically), a missing binary is FIX_INPUT.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure, challenge, ui_changed
+
+BINARY_ENV = "AGSTUDIO_AGENT_BROWSER_BIN"  # developer override; normally the managed runtime is used
+DEFAULT_TIMEOUT_SEC = 60.0
+CHALLENGE_HOST = "accounts.google.com"
+CHALLENGE_RE = re.compile(
+    r"captcha|unusual traffic|verify it'?s you|requesting generations too quickly|sign in to continue", re.IGNORECASE)
+_NOT_FOUND_RE = re.compile(r"not found|no element|no match|unable to (?:locate|find)|timed? ?out waiting|did not appear",
+                           re.IGNORECASE)
+_UNREACHABLE_RE = re.compile(r"econnrefused|connection refused|cannot connect|could not connect|websocket", re.IGNORECASE)
+_TEXT_KEYS = ("url", "text", "result", "value", "title")
+_REF_KEYS = ("ref", "selector", "id")
+
+Runner = Callable[..., "subprocess.CompletedProcess[str]"]
+
+
+def missing_binary() -> StudioError:
+    return StudioError(StudioFailure(
+        ErrorClass.FIX_INPUT, "agent_browser_missing", "The fast browser helper (agent-browser) is not installed.",
+        "Run: agstudio runtimes install --names agent-browser",
+        {"kind": "run", "command": "agstudio runtimes install --names agent-browser"}))
+
+
+def resolve_binary() -> Path:
+    """The agent-browser executable: the dev override, else the managed runtime, else FIX_INPUT."""
+    override = os.environ.get(BINARY_ENV)
+    if override:
+        path = Path(override).expanduser()
+        if path.is_file():
+            return path
+        raise missing_binary()
+    from antigravity_studio.runtimes import find_runtime
+
+    info = find_runtime("agent-browser")
+    if info is None:
+        raise missing_binary()
+    return info.path
+
+
+def _payload_text(data: Any) -> str:
+    """Pull the main text value out of a tolerant --json reply."""
+    if isinstance(data, str):
+        return data
+    if isinstance(data, dict):
+        for key in _TEXT_KEYS:
+            if isinstance(data.get(key), str):
+                return str(data[key])
+        for value in data.values():
+            if isinstance(value, dict | str):
+                found = _payload_text(value)
+                if found:
+                    return found
+    return ""
+
+
+def ref_of(data: Any) -> str | None:
+    """The element reference (for example @e12) in a ``find`` reply, or None when nothing matched."""
+    if isinstance(data, list):
+        return ref_of(data[0]) if data else None
+    if isinstance(data, dict):
+        for key in _REF_KEYS:
+            if isinstance(data.get(key), str) and data[key]:
+                return str(data[key])
+        for key in ("matches", "elements", "data"):
+            if key in data:
+                return ref_of(data[key])
+    if isinstance(data, str) and data.startswith("@"):
+        return data
+    return None
+
+
+def count_of(data: Any) -> int:
+    """How many elements a ``find`` reply matched."""
+    if isinstance(data, list):
+        return len(data)
+    if isinstance(data, dict):
+        if isinstance(data.get("count"), int):
+            return int(data["count"])
+        for key in ("matches", "elements"):
+            if isinstance(data.get(key), list):
+                return len(data[key])
+        return 1 if ref_of(data) else 0
+    return 1 if ref_of(data) else 0
+
+
+class AgentBrowser:
+    """One attached browser session. ``runner`` is injectable so tests never start a real browser."""
+
+    def __init__(
+        self, binary: Path | str, port: int, *, timeout: float = DEFAULT_TIMEOUT_SEC,
+        download_path: Path | str | None = None, input_mode: str | None = None, runner: Runner = subprocess.run,
+        evidence_dir: Path | None = None, raise_window: Callable[[], Any] | None = None,
+    ) -> None:
+        self.binary, self.port, self.timeout = str(binary), int(port), float(timeout)
+        self.download_path = str(download_path) if download_path else None
+        self.input_mode = input_mode
+        self._runner = runner
+        self.evidence_dir = evidence_dir
+        self._raise_window = raise_window
+
+    def with_input_mode(self, mode: str) -> AgentBrowser:
+        """A copy of this session that sends input the way a person does (``instant`` | ``smooth`` | ``human``)."""
+        return AgentBrowser(self.binary, self.port, timeout=self.timeout, download_path=self.download_path,
+                            input_mode=mode, runner=self._runner, evidence_dir=self.evidence_dir,
+                            raise_window=self._raise_window)
+
+    def raise_window(self) -> None:
+        """Bring the Chrome window forward when a human is needed (no-op without a raiser)."""
+        if self._raise_window is not None:
+            self._raise_window()
+
+    # ------------------------------------------------------------------ core call
+
+    def _command(self, args: list[str]) -> list[str]:
+        cmd = [self.binary, "--cdp", str(self.port), "--json", "--pin-tab"]
+        if self.download_path:
+            cmd += ["--download-path", self.download_path]
+        if self.input_mode:
+            cmd += ["--input-mode", self.input_mode]
+        return [*cmd, *args]
+
+    def run(self, args: list[str], *, timeout: float | None = None) -> Any:
+        """Run one command and return its parsed ``data``. Raises StudioError on any failure."""
+        limit = self.timeout if timeout is None else timeout
+        try:
+            done = self._runner(self._command(args), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                check=False, timeout=limit)
+        except FileNotFoundError as exc:
+            raise missing_binary() from exc
+        except subprocess.TimeoutExpired as exc:
+            raise StudioError(StudioFailure(
+                ErrorClass.RETRYABLE, "browser_timeout", "The browser did not answer in time.",
+                "The studio will wait and try again.", {"kind": "retry_later", "after_sec": 10.0},
+                detail=f"agent-browser {args[0]} timed out after {limit}s")) from exc
+        return self._parse(done, args)
+
+    def _parse(self, done: Any, args: list[str]) -> Any:
+        text = (done.stdout or "").strip()
+        try:
+            reply: Any = json.loads(text) if text else {}
+        except json.JSONDecodeError:
+            reply = {"success": done.returncode == 0, "data": text}
+        failed = done.returncode != 0 or (isinstance(reply, dict) and reply.get("success") is False)
+        if not failed:
+            return reply.get("data", reply) if isinstance(reply, dict) else reply
+        reason = str(reply.get("error", "") if isinstance(reply, dict) else "") or (done.stderr or "").strip()[-300:]
+        if _UNREACHABLE_RE.search(reason):
+            raise StudioError(StudioFailure(
+                ErrorClass.RETRYABLE, "browser_unreachable", "The studio Chrome is not answering.",
+                "Run browser setup to reopen it.", {"kind": "run", "command": "agstudio browser setup"}, detail=reason))
+        if _NOT_FOUND_RE.search(reason):
+            raise StudioError(ui_changed(f"agent-browser {args[0]}: {reason}"))
+        raise StudioError(StudioFailure(
+            ErrorClass.INTERNAL, "browser_error", "The browser helper reported an error.",
+            "Report this so the studio can be fixed.", {"kind": "report_bug"}, detail=f"{args[0]}: {reason}"))
+
+    # ------------------------------------------------------------------ commands
+
+    def open(self, url: str) -> None:
+        self.run(["open", url])
+
+    def get_url(self) -> str:
+        return _payload_text(self.run(["get", "url"]))
+
+    def get_text(self, selector: str | None = None) -> str:
+        return _payload_text(self.run(["get", "text", *([selector] if selector else [])]))
+
+    def snapshot(self) -> Any:
+        return self.run(["snapshot"])
+
+    def click(self, selector: str) -> None:
+        self.run(["click", selector])
+
+    def fill(self, selector: str, text: str) -> None:
+        self.run(["fill", selector, text])
+
+    def upload(self, selector: str, paths: list[Path | str]) -> None:
+        self.run(["upload", selector, *[str(p) for p in paths]])
+
+    def download(self, selector: str, dest: Path | str) -> None:
+        self.run(["download", selector, str(dest)])
+
+    def wait_for(self, target: str | int, *, timeout: float | None = None) -> None:
+        self.run(["wait", str(target)], timeout=timeout)
+
+    def screenshot(self, path: Path | str) -> None:
+        self.run(["screenshot", str(path)])
+
+    def evaluate(self, script: str) -> Any:
+        return self.run(["eval", script])
+
+    def find(self, kind: str, value: str, *, name: str | None = None) -> Any:
+        """Locate elements by role, text or label; returns the raw reply (use ref_of / count_of)."""
+        if kind not in ("role", "text", "label"):
+            raise ValueError(f"unsupported locator kind '{kind}'")
+        return self.run(["find", kind, value, *(["--name", name] if name else [])])
+
+    # ------------------------------------------------------------------ challenge detection
+
+    def detect_challenge(self) -> str | None:
+        """The reason when the page is a Google check, sign-in or rate-limit page; None when it looks normal."""
+        url = self.get_url()
+        host = re.sub(r"^[a-z]+://", "", url).split("/")[0].split(":")[0].lower()
+        if host == CHALLENGE_HOST:
+            return f"redirected to {CHALLENGE_HOST}"
+        match = CHALLENGE_RE.search(self.get_text())
+        return f"page says: {match.group(0)}" if match else None
+
+    def guard(self, label: str = "page") -> None:
+        """Raise CHALLENGE (after a screenshot and raising the window) if Google is asking for a human."""
+        reason = self.detect_challenge()
+        if reason is None:
+            return
+        if self.evidence_dir is not None:
+            self.evidence_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                self.screenshot(self.evidence_dir / f"challenge_{label}.png")
+            except StudioError:
+                pass  # the evidence is best effort; the challenge itself is what matters
+        self.raise_window()
+        raise StudioError(challenge(reason))
