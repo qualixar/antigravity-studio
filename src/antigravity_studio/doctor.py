@@ -8,6 +8,7 @@ import platform
 import socket
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -36,13 +37,45 @@ def _safe_exists(path: Path, blocked: list[str] | None = None) -> bool:
         return False
 
 
+def chrome_user_data_dirs(
+    system: str | None = None, env: Mapping[str, str] | None = None, home: Path | None = None
+) -> list[Path]:
+    """Candidate Chrome/Chromium user-data dirs for an OS, most likely first. Pure: no filesystem access."""
+    system = system or platform.system()
+    env = os.environ if env is None else env
+    home = Path.home() if home is None else home
+    if system == "Darwin":
+        support = home / "Library" / "Application Support"
+        return [support / "Google" / "Chrome", support / "Chromium", support / "Google" / "Chrome Beta"]
+    if system == "Windows":
+        local = Path(env["LOCALAPPDATA"]) if env.get("LOCALAPPDATA") else home / "AppData" / "Local"
+        return [
+            local / "Google" / "Chrome" / "User Data",
+            local / "Chromium" / "User Data",
+            local / "Google" / "Chrome Beta" / "User Data",
+        ]
+    if system == "Linux":
+        config = Path(env["XDG_CONFIG_HOME"]) if env.get("XDG_CONFIG_HOME") else home / ".config"
+        return [config / "google-chrome", config / "chromium", config / "google-chrome-beta"]
+    return []
+
+
+def _find_devtools_port_file(blocked: list[str] | None) -> Path | None:
+    """First existing DevToolsActivePort across candidate dirs; sandbox-blocked probes go to `blocked`."""
+    for data_dir in chrome_user_data_dirs():
+        candidate = data_dir / "DevToolsActivePort"
+        if _safe_is_file(candidate, blocked):
+            return candidate
+    return None
+
+
 def _probe_chrome_cdp(timeout: float = 1.0, *, blocked: list[str] | None = None) -> dict[str, Any]:
     """Perform a live check on Chrome DevTools Protocol (HTTP /json/version or native DevToolsActivePort WS socket)."""
-    active_port_file = Path.home() / "Library" / "Application Support" / "Google" / "Chrome" / "DevToolsActivePort"
+    active_port_file = _find_devtools_port_file(blocked)
     port = 9222
     ws_path: str | None = None
-    port_file_present = _safe_is_file(active_port_file, blocked)
-    if port_file_present:
+    port_file_present = active_port_file is not None
+    if active_port_file is not None:
         try:
             lines = [ln.strip() for ln in active_port_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
             if lines and lines[0].isdigit():
@@ -191,7 +224,9 @@ def run_doctor() -> dict[str, Any]:
         install_hints.append("Install FFmpeg: macOS `brew install ffmpeg`, Ubuntu `sudo apt install ffmpeg`, Windows `winget install Gyan.FFmpeg`.")
     if not cdp["live"]:
         warnings.append(
-            "Chrome CDP HTTP endpoint (127.0.0.1:9222/json/version) did not respond. Enable chrome://inspect/#remote-debugging or launch Chrome with --remote-debugging-port=9222."
+            f"Chrome CDP HTTP endpoint (127.0.0.1:{cdp.get('port', 9222)}/json/version) did not respond. "
+            "Enable chrome://inspect/#remote-debugging in Chrome, or start Chrome with --remote-debugging-port=9222 "
+            "(any OS; Chromium works too)."
         )
     if not binaries["hyperframes"]:
         warnings.append("HyperFrames CLI not found on PATH (animated FFmpeg renderer available with degraded_fallback=true).")
