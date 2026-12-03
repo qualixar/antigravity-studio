@@ -410,3 +410,15 @@ def test_single_character_calibration_raises_tau_not_a_hidden_delta() -> None:
     res = idn.judge_embeddings([face(unit(0))], ["a"], solo, Calibration(cal.tau, cal.delta, 0.0, 1.0, 20, 20))
     char = res["characters"]["a"]
     assert char["status"] == "PASS" and char["margin"] is None and "no rival character" in char["reason"]
+
+
+
+def test_merge_detections_unscales_each_axis_on_its_own():
+    """Review LOW 24: a 1001x700 frame resized to 640x448 has different x and y scales."""
+    from antigravity_studio.identity import merge_detections
+
+    sx, sy = 640 / 1001, 448 / 700
+    row = [64.0, 44.8, 64.0, 44.8] + [64.0, 44.8] * 5 + [0.9]
+    (mapped,) = merge_detections([((sx, sy), [row])])
+    assert mapped[0] == pytest.approx(64 / sx) and mapped[1] == pytest.approx(44.8 / sy)
+    assert mapped[2] == pytest.approx(64 / sx) and mapped[3] == pytest.approx(44.8 / sy)

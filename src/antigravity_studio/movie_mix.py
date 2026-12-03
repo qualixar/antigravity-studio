@@ -117,10 +117,12 @@ def _normalize_shots(
                 if err:
                     return [], {}, f"Luma-matching {sid} failed: {err}", []
                 after = edge_luma(out, "first")
+                # Review LOW 24: a lighting jump too big for a gentle offset is kept and reported, not fatal
+                # (luma match is an opt-in polish step; it must never block the whole film).
+                unmatched = after is not None and abs(after - last) > LUMA_TOLERANCE
                 luma_report.append({"between": [prev[2], sid], "delta_before": round(first - last, 4), "offset": offset,
-                                    "delta_after": None if after is None else round(after - last, 4)})
-                if after is not None and abs(after - last) > LUMA_TOLERANCE:
-                    return [], {}, f"Luma match for {sid} stayed above {LUMA_TOLERANCE} ({abs(after - last):.3f}).", []
+                                    "delta_after": None if after is None else round(after - last, 4),
+                                    "unmatched": unmatched})
         prev = (loc, out, sid)
         concat_lines.append(f"file '{_escape_ffconcat_path(out)}'")
     return concat_lines, upstream, None, luma_report

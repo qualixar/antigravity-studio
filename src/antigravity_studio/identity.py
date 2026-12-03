@@ -304,16 +304,20 @@ def _iou(a: Sequence[float], b: Sequence[float]) -> float:
     return inter / union if union > 0 else 0.0
 
 
-def merge_detections(per_scale: list[tuple[float, list[list[float]]]]) -> list[list[float]]:
+def merge_detections(
+    per_scale: list[tuple[float | tuple[float, float], list[list[float]]]],
+) -> list[list[float]]:
     """Map each scale's YuNet rows back to full resolution and drop overlapping duplicates.
 
-    A row is [x, y, w, h, 5 landmark pairs, score]; ``scale`` is detection size / full size. The
-    highest-scoring copy of a face wins.
+    A row is [x, y, w, h, 5 landmark pairs, score]; even indices are x-like, odd are y-like. ``scale`` is
+    detection size / full size, either one number or (sx, sy) (review LOW 24: rounding the resized size
+    makes the two axes differ slightly). The highest-scoring copy of a face wins.
     """
     rows: list[list[float]] = []
     for scale, found in per_scale:
+        sx, sy = scale if isinstance(scale, tuple) else (scale, scale)
         for row in found:
-            mapped = [v / scale for v in row[:14]] + [float(row[14])]
+            mapped = [v / (sx if i % 2 == 0 else sy) for i, v in enumerate(row[:14])] + [float(row[14])]
             rows.append(mapped)
     rows.sort(key=lambda r: r[14], reverse=True)
     kept: list[list[float]] = []
@@ -343,7 +347,7 @@ class _CvBackend:
         import numpy as np  # installed together with opencv
 
         w, h = rgb.size
-        per_scale: list[tuple[float, list[list[float]]]] = []
+        per_scale: list[tuple[float | tuple[float, float], list[list[float]]]] = []
         for side in DETECTION_SIDES:
             scale = 1.0 if side is None else min(1.0, side / max(w, h))
             if side is not None and scale >= 1.0:
@@ -352,7 +356,7 @@ class _CvBackend:
             small = rgb if scale == 1.0 else rgb.resize((sw, sh), Image.Resampling.BILINEAR)
             self._detector.setInputSize((sw, sh))
             _, rows = self._detector.detect(np.ascontiguousarray(np.asarray(small)[:, :, ::-1]))
-            per_scale.append((scale, [] if rows is None else [list(map(float, r)) for r in rows]))
+            per_scale.append(((sw / w, sh / h), [] if rows is None else [list(map(float, r)) for r in rows]))
         return merge_detections(per_scale)
 
     def embed(self, img: Image.Image) -> list[FaceEmbedding]:
