@@ -78,9 +78,11 @@ agstudio cast approve --project-dir --cid [--human-confirmed/--no-human-confirme
 agstudio cast create --project-dir --cid --name --identity-block [--negative-prompt] [--voice-id] [--front] [--three-quarter] [--profile] [--generate/--no-generate]
 agstudio keyframes --project-dir [--shot-ids]
 agstudio connect google [--key] [--key-stdin/--no-key-stdin] [--remove/--no-remove]
+agstudio continue --project-dir [--max-steps] [--dry-run/--no-dry-run]
 agstudio cut director --project-dir [--order] [--trims-json] [--takes-json]
 agstudio cut final --project-dir [--luma-match/--no-luma-match] [--jl-cuts/--no-jl-cuts]
 agstudio cut rough --project-dir
+agstudio demo [--out-dir] [--seconds]
 agstudio export preset --project-dir --input --preset [--out] [--blur-pad/--no-blur-pad]
 agstudio bridge --project-dir --shot-id
 agstudio faceless init --project-dir --title [--beats-json] [--n-beats] [--hero-i2v-budget]
@@ -99,6 +101,7 @@ agstudio location create --project-dir --lid --name --description [--landmarks] 
 agstudio models list [--refresh/--no-refresh] [--family]
 agstudio package youtube --project-dir --title [--description-lang]
 agstudio product create --project-dir --pid --name [--logo-text-exact] [--brand-colors-hex] [--geometry-invariants] [--material-invariants] [--watch-box] [--turnaround-sheet] [--front] [--three-quarter] [--back] [--detail-macro] [--in-hand]
+agstudio progress --project-dir [--stage]
 agstudio ken-burns --project-dir [--beat-id] [--fps]
 agstudio review-page --project-dir
 agstudio runtimes install --names
@@ -162,9 +165,11 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio cast create` | `studio_cast_create` | Create or update a character: identity text, up to three single-angle plates on grey, optional generation. |
 | `agstudio keyframes` | `studio_check_keyframes` | Gate 2A: judge face, wardrobe, product, location and style on each shot's start keyframe. |
 | `agstudio connect google` | `studio_connect_google` | Connect a Google AI Studio API key (checked with one model-list call before it is stored). |
+| `agstudio continue` | `studio_continue` | Run the next paid Lane K steps that need no person (keyframes, then shots), one at a time, then stop cleanly. |
 | `agstudio cut director` | `studio_cut_director` | Make the director cut: choose clip order, trims (JSON {id: {in, out}}) and takes (JSON {id: take_id}). |
 | `agstudio cut final` | `studio_cut_final` | Run the gates, then mix and write the final cut. Opt-in: luma_match (picture) and jl_cuts (J/L audio overlaps). |
 | `agstudio cut rough` | `studio_cut_rough` | Assemble every verified clip in story order into the next rough cut (cuts/rough_vN.mp4). |
+| `agstudio demo` | `studio_demo` | Make a finished demo film on this computer in under a minute: no key, no network, no cost. |
 | `agstudio export preset` | `studio_export_preset` | Re-frame a video to youtube_16x9, shorts_9x16 or instagram_4x5 (H.264 High, AAC 48 kHz, no loudness change). |
 | `agstudio bridge` | `studio_extract_last_frame` | Save the chosen take's last frame as keyframes/<shot>_last.png (a start frame for the next shot). |
 | `agstudio faceless init` | `studio_faceless_init` | Start a faceless video: write faceless.manifest.json with narrated beats, motion presets and hero flags. |
@@ -183,6 +188,7 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio models list` | `studio_models_list` | List the Gemini models your key can use (cached for a day; --refresh fetches again). |
 | `agstudio package youtube` | `studio_package_youtube` | Build package/thumbnail.jpg (1280x720) and package/youtube.json (title, chapters, tags, placeholders). |
 | `agstudio product create` | `studio_product_create` | Create or update a product: exact logo text, colours, invariants, watch box and its reference views. |
+| `agstudio progress` | `studio_progress` | Say what is running right now, how far along it is and when it last reported (no more 'is it stuck?'). |
 | `agstudio ken-burns` | `studio_render_ken_burns` | Render Ken Burns motion (slow push or pull, pan, drift) for approved keyframes at 24, 30 or 60 fps. |
 | `agstudio review-page` | `studio_review_page` | Write review/index.html: storyboard, takes, gate scores, cost and copy-paste approve/reshoot commands. |
 | `agstudio runtimes install` | `studio_runtimes_install` | Download and verify managed runtimes from the approved list: node, agent-browser, sface, yunet. |

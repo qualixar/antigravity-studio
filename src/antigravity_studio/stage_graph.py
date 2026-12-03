@@ -203,33 +203,28 @@ def complete(project_dir: Path, node: str) -> dict[str, Any]:
 
 
 def observe(project_dir: Path) -> dict[str, dict[str, Any]]:
-    """Move every ready node whose work exists forward (in pipeline order), so the graph follows the project."""
+    """The graph as the project stands: every ready stage whose work exists is moved forward, in memory.
+
+    Pure (no write): the derived states follow from the project's facts every time, so a read never
+    rewrites the manifest. Only a human approval (stage approve) is stored.
+    """
     from antigravity_studio import vault
 
+    graph = load_graph(project_dir)
+    mode, out = graph["mode"], dict(graph["nodes"])
     try:
         done = work_done(vault.load_manifest(Path(project_dir).expanduser()))
-    except FileNotFoundError:
-        return load_graph(project_dir)["nodes"]
-
-    def change(mode: str, nodes: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        out = dict(nodes)
-        for node in NODES:
-            ready = all(out[d]["state"] == "approved" for d in DEPENDS_ON[node])
-            if out[node]["state"] == "needs_approval" and not requires_approval(mode, node):
-                out[node] = _stamp(out[node], "approved")  # the mode changed: no human needed any more
-            elif ready and done.get(node) and out[node]["state"] in ("todo", "failed", "stale"):
-                human_act = node == "storyboard_approval"  # `storyboard approve` already was the human approval
-                state = "needs_approval" if requires_approval(mode, node) and not human_act else "approved"
-                out[node] = _stamp(out[node], state)
+    except (FileNotFoundError, ValueError):
         return out
-
-    graph = load_graph(project_dir)
-    before = graph["nodes"]
-    movable = [n for n in NODES if (done.get(n) and before[n]["state"] in ("todo", "failed", "stale"))
-               or (before[n]["state"] == "needs_approval" and not requires_approval(graph["mode"], n))]
-    if not movable:
-        return before  # nothing to move: never rewrite the manifest for a read
-    return _write(project_dir, change)
+    for node in NODES:
+        ready = all(out[d]["state"] == "approved" for d in DEPENDS_ON[node])
+        if out[node]["state"] == "needs_approval" and not requires_approval(mode, node):
+            out[node] = {**out[node], "state": "approved"}  # the mode changed: no human needed any more
+        elif ready and done.get(node) and out[node]["state"] in ("todo", "failed", "stale"):
+            human_act = node == "storyboard_approval"  # `storyboard approve` already was the human approval
+            state = "needs_approval" if requires_approval(mode, node) and not human_act else "approved"
+            out[node] = {**out[node], "state": state}
+    return out
 
 
 _VAULT_FACT = {"cast": "approve every character with cast approve first",

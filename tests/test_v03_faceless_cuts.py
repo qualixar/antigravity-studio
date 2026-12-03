@@ -409,8 +409,11 @@ def test_stage_graph_follows_the_project_facts(tmp_path: Path) -> None:
     project = tmp_path / "fx"
     fl.init_faceless(project, "Facts", [{"narration": "One."}, {"narration": "Two."}], 0)
     first = stage_graph.next_actions(project)
-    nodes = stage_graph.load_graph(project)["nodes"]
-    assert nodes["story"]["state"] == "needs_approval" and "approve 'story'" in first["next"]  # director mode
+    assert stage_graph.observe(project)["story"]["state"] == "needs_approval" and "approve 'story'" in first["next"]
+    raw = json.loads((project / "faceless.manifest.json").read_text())
+    assert not raw.get("stage_graph")  # reading the graph never rewrites the project file
+    assert stage_graph.approve(project, "story")["state"] == "approved"
+    assert stage_graph.load_graph(project)["nodes"]["story"]["state"] == "approved"  # the human act is stored
     stage_graph.set_mode(project, "auto")
     nodes = stage_graph.observe(project)
     assert [nodes[n]["state"] for n in ("story", "beat_sheet", "cast")] == ["approved"] * 3  # no characters: cast done
