@@ -533,3 +533,24 @@ def test_a_poll_failure_after_acceptance_keeps_the_remote_id_and_recovers_withou
     assert fake.count("video") == 1  # recovered by id: no second billable POST
     assert len(budget.status(project)["recent"]) == 1
     assert states is None or ops.STATE_ATTACHED in states
+
+
+def test_budget_comes_back_only_when_google_never_took_the_job(fake, tmp_path, monkeypatch):
+    """Review LOW 22: a refused call (401) frees its reservation; a timeout may have been billed, so it does not."""
+    project = tmp_path / "p"
+    fake.queue["image"].append((401, error_body("UNAUTHENTICATED", "API key not valid")))
+    with pytest.raises(StudioError):
+        _image(tmp_path, project=project)
+    assert budget.status(project)["spent_usd"] == 0.0
+
+    real = google_media._urlopen
+
+    def drop(request, timeout):
+        if request.get_method() == "POST":
+            raise TimeoutError("read timed out")
+        return real(request, timeout=timeout)
+
+    monkeypatch.setattr(google_media, "_urlopen", drop)
+    with pytest.raises(StudioError):
+        _image(tmp_path, name="second.png", project=project)
+    assert budget.status(project)["spent_usd"] > 0.0  # may already be running at Google: keep it counted

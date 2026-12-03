@@ -11,7 +11,7 @@ from antigravity_studio.browser.agent_browser import AgentBrowser, resolve_binar
 from antigravity_studio.browser.flow import FlowAdapter, load_selectors, selectors_status
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.hashing import safe_resolve_inside
-from antigravity_studio.prompt_lint import lint_prompt
+from antigravity_studio.prompt_lint import lint_prompt, manifest_forbidden_terms, shot_kind_of
 from antigravity_studio.tool_registry import studio_tool
 
 INCOMING_REL = "assets/incoming"
@@ -85,7 +85,8 @@ def studio_flow_generate(
     selectors = load_selectors()
     FlowAdapter(None, selectors).require_captured()  # type: ignore[arg-type]
     text, _shot = _shot_prompt(root, shot_id)
-    verdict = lint_prompt(text)
+    manifest = vault.load_manifest(root)
+    verdict = lint_prompt(text, shot_kind=shot_kind_of(_shot), forbidden_terms=manifest_forbidden_terms(manifest))
     if not verdict.ok:
         raise _fix("prompt_lint_failed", f"The prompt for {shot_id} failed the lint: {'; '.join(verdict.errors)}",
                    "Fix the prompt (it must be self-contained and end with an Avoid: line), then run again.")
@@ -141,4 +142,6 @@ def studio_flow_download(*, project_dir: str, shot_id: str, quality: str = "720p
     take = shots.register_take(root, shot_id, entry["dest"], lane="F")
     return {"ok": True, "status": "downloaded", "shot_id": shot_id, "path": entry["dest"], "sha256": entry["sha256"],
             "take": take.get("take_id") or take.get("take", {}).get("id"), "verdict": take.get("verdict"),
-            "next_step": take.get("next_step") or "Review the take, then choose it with take choose."}
+            "next_step": take.get("next_step") or (
+                f"Review the take, then run: agstudio take choose --project-dir {root} --shot-id {shot_id} "
+                f"--take-id {take.get('take_id') or 'TAKE_ID'}")}

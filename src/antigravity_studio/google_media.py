@@ -41,7 +41,7 @@ from antigravity_studio.errors import (
 )
 from antigravity_studio.hashing import sha256_file
 from antigravity_studio.judgements import DIMENSIONS, Judgement, judgement_from_vlm
-from antigravity_studio.ops import STATE_ATTACHED, STATE_COMPLETED, OperationLedger
+from antigravity_studio.ops import STATE_ATTACHED, STATE_COMPLETED, STATE_STARTED, OperationLedger
 from antigravity_studio.retry import DEFAULT_POLICY, run_with_retry
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -373,6 +373,7 @@ def _run_paid(
     ledger = OperationLedger(project_dir) if project_dir is not None else None
     ledger_key: str | None = None
     recovered: dict[str, Any] | None = None
+    reservation: dict[str, Any] | None = None
     if ledger is None:
         quota.check(model)
     if ledger is not None and project_dir is not None:
@@ -381,7 +382,8 @@ def _run_paid(
             record = ledger.get(ledger_key)
             if record is None:
                 quota.check(model)  # a daily quota stops here, before any budget is reserved
-                budget.check_and_reserve(project_dir, stage, model, est.usd, estimate=est.estimate)
+                reservation = budget.check_and_reserve(
+                    project_dir, stage, model, est.usd, estimate=est.estimate).get("reservation")
                 ledger.begin(ledger_key, kind, request)
                 break
             if record["state"] == STATE_COMPLETED:
@@ -412,6 +414,11 @@ def _run_paid(
             # Google already accepted (and billed) this job: a transient poll or download failure must keep the
             # remote id, so the next run fetches the result instead of paying again (pre-release review fix).
             keep = record.get("state") == STATE_ATTACHED and exc.failure.error_class is ErrorClass.RETRYABLE
+            # Review LOW 22: give the money back only when Google clearly never took the job (the call never got
+            # a remote id AND the failure is not one where the request may already be running, e.g. a timeout).
+            never_reached = record.get("state") == STATE_STARTED and exc.failure.error_class is not ErrorClass.RETRYABLE
+            if reservation is not None and never_reached and project_dir is not None:
+                budget.release(project_dir, reservation)
             if not keep:
                 ledger.fail(ledger_key, exc.failure)
         raise
