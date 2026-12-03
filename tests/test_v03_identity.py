@@ -55,7 +55,8 @@ def test_character_score_is_max_over_anchors() -> None:
 def test_margin_over_rivals() -> None:
     scores = {"a": 0.9, "b": 0.3, "c": None}
     assert idn.margin_over_rivals(scores, "a") == pytest.approx(0.6)
-    assert idn.margin_over_rivals({"a": 0.7}, "a") == pytest.approx(0.7 - idn.NO_RIVAL_FLOOR)
+    assert idn.margin_over_rivals({"a": 0.7}, "a") is None  # no rival: the margin is undefined
+    assert idn.margin_over_rivals({"a": 0.7, "b": None}, "a") is None
     with pytest.raises(ValueError):
         idn.margin_over_rivals(scores, "c")
 
@@ -75,7 +76,7 @@ def test_calibrate_separable_gives_zero_far_full_recall() -> None:
     assert cal.tau > max(s for s in neg_scores if s is not None) or cal.delta > 0
     for _, vec, anchors in neg:  # no negative is accepted under the chosen thresholds
         scores = idn.all_scores(vec, anchors)
-        assert not (scores["a"] >= cal.tau and idn.margin_over_rivals(scores, "a") >= cal.delta)
+        assert not idn._passes(scores["a"], idn.margin_over_rivals(scores, "a"), cal.tau, cal.delta)
 
 
 def test_calibrate_tau_is_smallest_with_zero_far() -> None:
@@ -86,7 +87,7 @@ def test_calibrate_tau_is_smallest_with_zero_far() -> None:
     accepted = 0
     for _, vec, anchors in neg:
         s = idn.all_scores(vec, anchors)
-        accepted += s["a"] >= lower.tau and idn.margin_over_rivals(s, "a") >= lower.delta
+        accepted += idn._passes(s["a"], idn.margin_over_rivals(s, "a"), lower.tau, lower.delta)
     assert accepted > 0 or cal.tau <= min(idn.character_score(v, ANCHORS["a"]) for _, v, _ in pos)
 
 
@@ -393,3 +394,19 @@ def test_merge_detections_empty_and_iou_edge():
     assert merge_detections([(1.0, []), (0.5, [])]) == []
     assert _iou([0, 0, 0, 0], [0, 0, 0, 0]) == 0.0
     assert _iou([0, 0, 10, 10], [20, 20, 10, 10]) == 0.0
+
+
+def test_single_character_calibration_raises_tau_not_a_hidden_delta() -> None:
+    """Live E2E finding (3 Dec): one character + a look-alike negative gave tau=0.363 but delta=1.45."""
+    solo = {"a": [unit(0)]}
+    pos = [("a", noisy(unit(0), i, 0.05), solo) for i in range(20)]
+    look = [("a", noisy(unit(0), 900 + i, 0.6), solo) for i in range(3)]  # close-ish strangers
+    neg = [("a", noisy(unit(2), 300 + i, 0.05), solo) for i in range(17)] + look
+    cal = idn.calibrate(pos, neg)
+    worst_neg = max(idn.character_score(v, solo["a"]) for _, v, _ in neg)
+    assert cal.delta == idn.DELTA_FLOOR
+    assert cal.tau > worst_neg or cal.tau == idn.TAU_FLOOR and worst_neg < idn.TAU_FLOOR
+    assert cal.far == 0.0
+    res = idn.judge_embeddings([face(unit(0))], ["a"], solo, Calibration(cal.tau, cal.delta, 0.0, 1.0, 20, 20))
+    char = res["characters"]["a"]
+    assert char["status"] == "PASS" and char["margin"] is None and "no rival character" in char["reason"]

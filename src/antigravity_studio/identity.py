@@ -33,7 +33,8 @@ MIN_DETECTOR_SCORE = 0.9
 MIN_CALIBRATION_SAMPLES = 20  # per class (positives and negatives)
 CALIBRATION_RECALL_MIN = 0.95
 DELTA_FLOOR = 0.0  # smallest allowed margin over the best rival character
-NO_RIVAL_FLOOR = -1.0  # cosine minimum, used as the rival score when a cast has one character
+# With a single-character cast there is no rival, so the margin is undefined (None) and only tau applies.
+# Lead fix 3 Dec (live E2E): the old "rival = -1" rule turned delta into a hidden second threshold.
 THRESHOLD_EPS = 1e-6
 # Lead safety floor (3 Dec): OpenCV's published SFace same-person cosine threshold
 # (opencv/samples/dnn/face_detect.py). Calibration may only raise tau above it, never lower it.
@@ -116,16 +117,18 @@ def all_scores(vec: Vector, anchors: dict[str, list[Vector]]) -> dict[str, float
     return {cid: character_score(vec, vecs) for cid, vecs in anchors.items()}
 
 
-def margin_over_rivals(scores: dict[str, float | None], cid: str) -> float:
-    """S_c*(f) - max_{c != c*} S_c(f), with NO_RIVAL_FLOOR when there is no rival character."""
+def margin_over_rivals(scores: dict[str, float | None], cid: str) -> float | None:
+    """S_c*(f) - max_{c != c*} S_c(f); None when no other character has anchors (the margin is undefined)."""
     own = scores[cid]
     if own is None:
         raise ValueError(f"no score for '{cid}'")
     rivals = [s for c, s in scores.items() if c != cid and s is not None]
-    return own - max(rivals, default=NO_RIVAL_FLOOR)
+    return own - max(rivals) if rivals else None
 
 
-def _calibration_points(samples: list[tuple[str, Vector, dict[str, list[Vector]]]]) -> list[tuple[float, float]]:
+def _calibration_points(
+    samples: list[tuple[str, Vector, dict[str, list[Vector]]]],
+) -> list[tuple[float, float | None]]:
     points = []
     for cid, vec, anchors in samples:
         scores = all_scores(vec, anchors)
@@ -133,6 +136,11 @@ def _calibration_points(samples: list[tuple[str, Vector, dict[str, list[Vector]]
             raise ValueError(f"calibration sample has no anchors for '{cid}'")
         points.append((scores[cid], margin_over_rivals(scores, cid)))  # type: ignore[arg-type]
     return points
+
+
+def _passes(score: float, margin: float | None, tau: float, delta: float) -> bool:
+    """A face passes when it clears tau and, if it has a rival, the margin delta."""
+    return score >= tau and (margin is None or margin >= delta)
 
 
 def calibrate(
@@ -153,11 +161,11 @@ def calibrate(
     taus = sorted({t for t in raw if t >= TAU_FLOOR} | {TAU_FLOOR})
     best: tuple[float, float, float] | None = None  # (recall, tau, delta)
     for tau in taus:
-        blocked = [m for s, m in neg if s >= tau]
+        blocked = [m for s, m in neg if s >= tau and m is not None]
         delta = max(DELTA_FLOOR, max(blocked) + THRESHOLD_EPS) if blocked else DELTA_FLOOR
-        if any(s >= tau and m >= delta for s, m in neg):
-            continue
-        recall = sum(1 for s, m in pos if s >= tau and m >= delta) / len(pos)
+        if any(_passes(s, m, tau, delta) for s, m in neg):
+            continue  # a negative with no rival can only be stopped by tau, so tau must rise
+        recall = sum(1 for s, m in pos if _passes(s, m, tau, delta)) / len(pos)
         if best is None or recall > best[0]:
             best = (recall, tau, delta)
     if best is None:  # unreachable: tau above every score accepts nothing
@@ -200,17 +208,18 @@ def _judge_assigned(
 ) -> dict[str, Any]:
     scores = all_scores(face.vector, anchors)
     score, margin = float(scores[cid]), margin_over_rivals(scores, cid)  # type: ignore[arg-type]
-    out = {**_face_json(idx, face), "score": round(score, 4), "margin": round(margin, 4),
+    out = {**_face_json(idx, face), "score": round(score, 4), "margin": None if margin is None else round(margin, 4),
            "scores": {c: None if s is None else round(s, 4) for c, s in scores.items()}}
     if cal is None:
         return {**out, "status": "UNSCORABLE", "reason": UNCALIBRATED_REASON}
     tau = max(cal.tau, TAU_FLOOR)  # a hand-edited calibration can never go below the floor
-    if score < tau or margin < cal.delta:
+    if not _passes(score, margin, tau, cal.delta):
         why = f"score {score:.3f} < tau {tau}" if score < tau else f"margin {margin:.3f} < delta {cal.delta}"
         return {**out, "status": "FAIL", "reason": why}
     if not cal.calibrated_ok:
         return {**out, "status": "UNSCORABLE", "reason": WEAK_CALIBRATION_REASON}
-    return {**out, "status": "PASS", "reason": f"score {score:.3f} >= tau {tau}, margin {margin:.3f} >= delta {cal.delta}"}
+    rival = "no rival character" if margin is None else f"margin {margin:.3f} >= delta {cal.delta}"
+    return {**out, "status": "PASS", "reason": f"score {score:.3f} >= tau {tau}, {rival}"}
 
 
 def _judge_extras(
