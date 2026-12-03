@@ -1,4 +1,4 @@
-"""Single stdio MCP server exposing 22 typed, fail-closed Antigravity Studio tools.
+"""Single stdio MCP server exposing 23 typed, fail-closed Antigravity Studio tools.
 
 stdout belongs to the JSON-RPC stream: nothing in this module (or anything it imports) may print.
 """
@@ -27,6 +27,7 @@ from antigravity_studio.reel import render_short_reel
 from antigravity_studio.state import (
     compute_next_step,
     ingest_downloaded_file,
+    record_attempt_failure,
     record_receipt,
     record_user_review,
     set_execution_mode,
@@ -116,6 +117,12 @@ def studio_record_receipt(
         duration_sec=duration_sec,
         notes=notes,
     )
+
+
+@mcp.tool()
+def studio_record_failure(project_dir: str, artifact_id: str, reason: str) -> dict[str, Any]:
+    """Record a rejected generation attempt against the bounded retry cap for an artifact."""
+    return record_attempt_failure(Path(project_dir).expanduser(), artifact_id, reason)
 
 
 @mcp.tool()

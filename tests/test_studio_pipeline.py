@@ -204,7 +204,7 @@ def test_live_mcp_stdio_exchange(tmp_path: Path) -> None:
             await session.initialize()
             tools = await session.list_tools()
             tool_names = {t.name for t in tools.tools}
-            assert len(tools.tools) == 22
+            assert len(tools.tools) == 23
             assert {"studio_review_step", "studio_set_mode"}.issubset(tool_names)
 
             proj = tmp_path / "mcp_proj"

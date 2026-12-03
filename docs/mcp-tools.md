@@ -1,6 +1,6 @@
 # MCP tools and CLI reference
 
-The server exposes 22 tools over stdio (`agstudio mcp`). Every tool returns a JSON object; failures carry
+The server exposes 23 tools over stdio (`agstudio mcp`). Every tool returns a JSON object; failures carry
 `ok: false` (or `passed: false` for gates) and a human-readable `error` or `issues` list. Parameters below are
 generated from the server's own schemas. `project_dir` accepts `~`.
 
@@ -12,6 +12,7 @@ generated from the server's own schemas. `project_dir` accepts `~`.
 | `studio_status` | `project_dir` | Return SHA-256 verified artifact status, per-shot drift checks, and next deterministic step. |
 | `studio_next_step` | `project_dir` | Deterministically return the exact next incomplete or unverified production stage. |
 | `studio_record_receipt` | `project_dir`, `artifact_id`, `stage`, `tool`, `model`, `rel_file_path`, `prompt_text` = `""`, `duration_sec` = `None`, `notes` = `""` | SHA-256 hash a generated artifact, archive an immutable receipt, and advance resumable state. |
+| `studio_record_failure` | `project_dir`, `artifact_id`, `reason` | Record a rejected generation attempt against the bounded retry cap (same as `agstudio record-failure`). |
 | `studio_ingest_downloads` | `project_dir`, `source_path`, `artifact_id`, `stage`, `tool`, `model`, `dest_rel_path`, `prompt_text` = `""`, `notes` = `""` | Atomically ingest a file downloaded from Flow, Pomelli, Flow Music, or Genie into its canonical slot. |
 | `studio_check_cast_drift` | `project_dir`, `shot_id` = `None` | Run Gate 2: verify SHA-256 cast refs, extract all 3 keyframes, check stability, and persist verdict. |
 | `studio_render_hyperframes` | `project_dir`, `mode` = `"endcard"`, `output_rel` = `None`, `prefer_hyperframes` = `True` | Render deterministic commercial shots (mode: 'endcard' for shot_08 or 'brand_reveal' for shot_07). |
