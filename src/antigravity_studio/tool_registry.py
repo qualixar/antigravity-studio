@@ -35,6 +35,9 @@ TOOL_MODULES: tuple[str, ...] = (
     "antigravity_studio.access_tools",
     "antigravity_studio.studio_tools",
     "antigravity_studio.stage_graph",
+    "antigravity_studio.faceless",
+    "antigravity_studio.ken_burns",
+    "antigravity_studio.cuts",
 )
 _SCALARS = (str, int, float, bool)
 
