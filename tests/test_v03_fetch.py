@@ -641,3 +641,34 @@ def test_shipped_allowlist_covers_runtimes_and_models():
     platforms = {"darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"}
     assert by_id["sface"] == {"any"} and by_id["yunet"] == {"any"}
     assert by_id["agent-browser"] == platforms and by_id["node"] == platforms
+
+
+# --- pre-release review HIGH 8 --------------------------------------------------------------------
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlinks")
+def test_a_chain_of_links_that_escapes_is_refused(tmp_path):
+    from antigravity_studio.errors import StudioError
+    with pytest.raises(StudioError) as err:
+        _extract_all_from(tmp_path, [
+            ("a/f", "file", b"x"),
+            ("a/l1", "sym", ".."),       # a/l1 -> out/      (each link alone looks safe)
+            ("a/l2", "sym", "l1/.."),    # a/l2 -> out/..    (together they leave the folder)
+        ])
+    assert err.value.failure.code == "unsafe_archive"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlinks")
+def test_duplicate_link_entries_are_a_clean_refusal(tmp_path):
+    from antigravity_studio.errors import StudioError
+    with pytest.raises(StudioError):
+        _extract_all_from(tmp_path, [("a/f", "file", b"x"), ("a/l", "sym", "f"), ("a/l", "sym", "f")])
+
+
+def test_a_fresh_download_always_unpacks_again(server: FileServer, tmp_path: Path) -> None:
+    blob = zip_bytes({"bin/run": b"RUN"})
+    first = run_fetch(tmp_path, [archive_item(server, blob, "zip")])
+    (first.path / "bin" / "run").write_bytes(b"TAMPERED")  # the unpacked copy was changed
+    archive = next(p for p in first.path.parent.iterdir() if p.name.startswith("pkg."))
+    archive.unlink()  # so the next fetch downloads and verifies the archive again
+    again = run_fetch(tmp_path, [archive_item(server, blob, "zip")])
+    assert again.cached is False and (again.path / "bin" / "run").read_bytes() == b"RUN"

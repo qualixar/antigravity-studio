@@ -509,9 +509,17 @@ def _extract_all(entries: list[_Entry], out_dir: Path) -> None:
             remaining -= _copy_limited(entry.open(), target, remaining)
             if entry.mode & 0o111 and not _is_windows():
                 target.chmod(0o755)
+    root = out_dir.resolve()
     for link_path, link_target in links:  # after files, so targets already exist
         link_path.parent.mkdir(parents=True, exist_ok=True)
-        os.symlink(str(link_target), link_path)
+        try:
+            os.symlink(str(link_target), link_path)
+        except FileExistsError as exc:
+            raise _unsafe(f"two archive entries share one path: {link_path.name}") from exc
+    for link_path, _target in links:  # review HIGH 8: a chain of links can escape even if each one looks fine
+        resolved = link_path.resolve()
+        if resolved != root and root not in resolved.parents:
+            raise _unsafe(f"symlink resolves outside the extraction folder: {link_path.name}")
 
 
 def _extract_member(entries: list[_Entry], member: str, out_dir: Path) -> None:
@@ -531,13 +539,19 @@ def _extract_member(entries: list[_Entry], member: str, out_dir: Path) -> None:
     )
 
 
-def _extract(item: AllowlistItem, archive: Path, dest_dir: Path) -> Path:
-    """Unpack into ``dest_dir/extracted`` (or just ``extract_member``); returns the usable path."""
+def _extract(item: AllowlistItem, archive: Path, dest_dir: Path, *, force: bool = False) -> Path:
+    """Unpack into ``dest_dir/extracted`` (or just ``extract_member``); returns the usable path.
+
+    ``force`` (a fresh download) always unpacks again: review HIGH 8, an old ``extracted`` folder must
+    never stand in for the archive that was just verified.
+    """
     out_dir = dest_dir / "extracted"
     member = item.extract_member
     done = out_dir.joinpath(*PurePosixPath(member).parts) if member else out_dir
-    if done.exists():
+    if done.exists() and not force:
         return done
+    if force and member:
+        shutil.rmtree(out_dir, ignore_errors=True)
     tmp_dir = dest_dir / "extracted.tmp"
     shutil.rmtree(tmp_dir, ignore_errors=True)
     try:
@@ -582,7 +596,7 @@ def fetch_allowlisted(
         cached = _is_cached(archive_path, item)
         if not cached:
             _download(item, archive_path, open_url, timeout_sec, policy)
-        path = _extract(item, archive_path, dest_dir) if item.archive else archive_path
+        path = _extract(item, archive_path, dest_dir, force=not cached) if item.archive else archive_path
         if item.executable and path.is_file() and not _is_windows():
             os.chmod(path, 0o755)
     return FetchResult(path=path, sha256=item.sha256, cached=cached, item=item)
