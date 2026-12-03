@@ -375,8 +375,15 @@ def test_stage_modes_decide_approvals(tmp_path: Path) -> None:
     assert stage_graph.studio_stage_mode(project_dir=str(project), mode="producer")["mode"] == "producer"
     assert stage_graph.complete(project, "story")["state"] == "approved"  # producer: story needs no human
     assert stage_graph.complete(project, "cast")["state"] == "needs_approval"
+    with pytest.raises(StudioError, match="before beat_sheet"):  # review HIGH 9: no approval on unapproved work
+        stage_graph.studio_stage_approve(project_dir=str(project), node="cast")
+    assert stage_graph.complete(project, "beat_sheet")["state"] == "approved"
     assert stage_graph.studio_stage_approve(project_dir=str(project), node="cast")["state"] == "approved"
     assert stage_graph.mark_changed(project, "story")["graph"]["cast"]["state"] == "stale"
+    stage_graph.set_state(project, "story", "approved")
+    stage_graph.set_state(project, "beat_sheet", "approved")
+    with pytest.raises(ValueError, match="redo it first"):  # a stale stage is redone, not rubber-stamped
+        stage_graph.approve(project, "cast")
     stage_graph.set_mode(project, "auto")
     assert stage_graph.mark_changed(project, "bible")["graph"]["bible"]["state"] == "todo"
     with pytest.raises(ValueError):

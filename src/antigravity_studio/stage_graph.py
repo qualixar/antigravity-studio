@@ -220,7 +220,7 @@ def observe(project_dir: Path) -> dict[str, dict[str, Any]]:
         ready = all(out[d]["state"] == "approved" for d in DEPENDS_ON[node])
         if out[node]["state"] == "needs_approval" and not requires_approval(mode, node):
             out[node] = {**out[node], "state": "approved"}  # the mode changed: no human needed any more
-        elif ready and done.get(node) and out[node]["state"] in ("todo", "failed", "stale"):
+        elif ready and done.get(node) and out[node]["state"] in ("todo", "failed"):  # stale: redo, never auto
             human_act = node == "storyboard_approval"  # `storyboard approve` already was the human approval
             state = "needs_approval" if requires_approval(mode, node) and not human_act else "approved"
             out[node] = {**out[node], "state": state}
@@ -247,7 +247,13 @@ def approve(project_dir: Path, node: str) -> dict[str, Any]:
             facts = {}
         if not facts.get(node):
             raise ValueError(f"'{node}' cannot be approved yet: {_VAULT_FACT[node]}.")
-    if current not in ("needs_approval", "stale"):
+    nodes = observe(project_dir)
+    blockers = [d for d in DEPENDS_ON[node] if nodes[d]["state"] != "approved"]
+    if blockers:  # review HIGH 9: never approve a stage built on unapproved work
+        raise ValueError(f"'{node}' cannot be approved before {', '.join(blockers)}.")
+    if current == "stale":
+        raise ValueError(f"'{node}' is out of date because an earlier stage changed; redo it first.")
+    if current != "needs_approval":
         raise ValueError(f"'{node}' is {current}; only a stage waiting for approval can be approved. "
                          f"Run stage next to see what to do first.")
     set_state(project_dir, node, "approved")
