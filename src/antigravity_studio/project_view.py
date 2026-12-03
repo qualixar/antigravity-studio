@@ -52,7 +52,7 @@ def _int(value: Any, default: int) -> int:
 
 
 def shots_of(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    raw = manifest.get("shots")
+    raw = manifest.get("shots") if isinstance(manifest.get("shots"), list) else manifest.get("beats")
     shots = [s for s in raw if isinstance(s, dict)] if isinstance(raw, list) else []
     return sorted(shots, key=lambda s: _int(s.get("order"), 0))
 

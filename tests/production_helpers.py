@@ -254,8 +254,14 @@ def build_fake_vault() -> types.ModuleType:
     def load_vault(project_dir: Path) -> dict[str, Any]:
         return _read(project_dir)["asset_vault"]
 
+    def load_state(project_dir: Path) -> dict[str, Any]:
+        return {}
+
+    def image_verified(project_dir: Path, state: dict[str, Any], rel: str | None) -> tuple[bool, str]:
+        return (bool(rel) and (Path(project_dir) / str(rel)).is_file()), "stub: file exists"
+
     for fn in (character, product, style_bible, shot_refs, identity_block, anchors, record_keyframe,
-               record_take, choose_take, load_vault):
+               record_take, choose_take, load_vault, load_state, image_verified):
         setattr(mod, fn.__name__, fn)
     return mod
 

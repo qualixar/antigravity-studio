@@ -63,15 +63,19 @@ def _worse(a: Judgement, b: Judgement) -> Judgement:
     return a if _STATUS_RANK[a.status] >= _STATUS_RANK[b.status] else b
 
 
-def _watch_box(project_dir: Path, pid: str, frame: Image.Image, refs: list[Path]) -> Judgement | None:
+def _watch_box(project_dir: Path, pid: str, frame: Image.Image) -> Judgement | None:
+    """Compare the product's own front view (review HIGH 12: refs[0] was the first product's photo)."""
     from antigravity_studio import vault
 
-    box = vault.product(project_dir, pid).get("watch_box")
+    item = vault.product(project_dir, pid)
+    box = item.get("watch_box")
     if not box:
         return None
-    if not refs:
-        return Judgement("product", "UNSCORABLE", None, f"{pid}: watch box set but no reference image")
-    with Image.open(refs[0]) as handle:
+    front = (item.get("views") or {}).get("front")
+    ok, _why = vault.image_verified(project_dir, vault.load_state(project_dir), front) if front else (False, "")
+    if not ok:
+        return Judgement("product", "UNSCORABLE", None, f"{pid}: watch box set but no verified front view")
+    with Image.open(_paths(project_dir, [front])[0]) as handle:
         ref = handle.convert("RGB")
     result = frame_math.watch_box_tier1(frame, ref, tuple(box))
     status = {"PASS": "PASS", "FAIL": "FAIL"}.get(str(result["verdict"]), "UNSCORABLE")
@@ -87,7 +91,7 @@ def _product(project_dir: Path, shot: dict[str, Any], refs: dict[str, Any], fram
     ref_paths = _paths(project_dir, list(refs.get("products") or []))
     vlm = _judge("product", frame_path, ref_paths, f"{rubric_head}\n{_RUBRICS['product']}")
     for pid in products:
-        boxed = _watch_box(project_dir, pid, frame, ref_paths)
+        boxed = _watch_box(project_dir, pid, frame)
         if boxed is not None:
             vlm = _worse(vlm, boxed)
     return vlm

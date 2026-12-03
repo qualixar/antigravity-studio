@@ -230,8 +230,11 @@
                     "minItems": 4,
                     "maxItems": 4,
                     "items": {
-                      "type": "number"
-                    }
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "description": "Box corners [x1, y1, x2, y2] as fractions of the frame (0 to 1), x1 < x2, y1 < y2."
                   }
                 ]
               },

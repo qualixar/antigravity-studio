@@ -133,9 +133,9 @@ def _views_agree(project_dir: Path, rels: list[str]) -> tuple[str, dict[str, Any
     """('agree'|'disagree'|'unavailable'|'unverifiable', facts): do all views show the same face?"""
     from PIL import Image
 
-    from antigravity_studio import identity
+    from antigravity_studio import identity, identity_gate
 
-    judge = identity.FaceIdentity()
+    judge = identity_gate.make_identity()  # the models setup downloaded, or the env paths (review HIGH 5)
     if not judge.available:
         return "unavailable", {"reason": judge.unavailable_reason}
     vectors: list[tuple[float, ...]] = []
@@ -190,10 +190,15 @@ def _floats(values: list[str] | None) -> list[float] | None:
     try:
         parsed = [float(v) for v in values]
     except ValueError as exc:
-        raise _fix("bad_watch_box", "watch_box must be four numbers: x y width height.", "Pass four numbers.") from exc
-    if len(parsed) != 4 or not all(math.isfinite(p) for p in parsed):
-        raise _fix("bad_watch_box", "watch_box must be exactly four finite numbers: x y width height.",
-                   "Pass four numbers, for example 0.4 0.3 0.2 0.2.")
+        raise _fix("bad_watch_box", "watch_box must be four numbers: x1 y1 x2 y2 (corners, 0 to 1).",
+                   "Pass four numbers, for example 0.4 0.3 0.6 0.5.") from exc
+    # Corners as fractions of the frame, the same format Gate 2A measures (review HIGH 7: the help used to say
+    # "x y width height", which crashed the gate or cropped the wrong area).
+    ok = (len(parsed) == 4 and all(math.isfinite(p) and 0.0 <= p <= 1.0 for p in parsed)
+          and parsed[0] < parsed[2] and parsed[1] < parsed[3])
+    if not ok:
+        raise _fix("bad_watch_box", "watch_box must be four corners x1 y1 x2 y2 between 0 and 1, with x1 < x2 and y1 < y2.",
+                   "Pass the box corners as fractions of the frame, for example 0.4 0.3 0.6 0.5.")
     return parsed
 
 

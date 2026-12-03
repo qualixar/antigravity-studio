@@ -103,7 +103,10 @@ def _shot_ref_counts(shot: dict[str, Any]) -> dict[str, Any] | None:
 
 def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
     """Lint every shots[] prompt ("prompt" or "shot_prompt") and return a gate-style dict."""
-    shots = manifest.get("shots") if isinstance(manifest, dict) else None
+    shots = None
+    if isinstance(manifest, dict):  # faceless projects keep beats; only hero beats are prompted for video
+        shots = manifest.get("shots") if isinstance(manifest.get("shots"), list) else [
+            b for b in manifest.get("beats") or [] if isinstance(b, dict) and (b.get("prompt") or b.get("hero"))]
     if not isinstance(shots, list) or not shots:
         return _gate(False, "No shots[] to lint.", {"shots_checked": 0, "shots_failed": 0},
                      ["manifest has no shots[] list"])
