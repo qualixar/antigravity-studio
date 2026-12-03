@@ -225,8 +225,8 @@ def run_doctor() -> dict[str, Any]:
     if not cdp["live"]:
         warnings.append(
             f"Chrome CDP HTTP endpoint (127.0.0.1:{cdp.get('port', 9222)}/json/version) did not respond. "
-            "Enable chrome://inspect/#remote-debugging in Chrome, or start Chrome with --remote-debugging-port=9222 "
-            "(any OS; Chromium works too)."
+            "For the Flow lane run `agstudio browser setup` (it opens the studio's own Chrome). For the legacy "
+            "DevTools path, start Chrome with --remote-debugging-port=9222."
         )
     if not binaries["hyperframes"]:
         warnings.append("HyperFrames not installed: animated end cards use the built-in FFmpeg renderer (degraded_fallback=true).")
@@ -270,7 +270,42 @@ def run_doctor() -> dict[str, Any]:
         "complex_script_captions": captions,
         "warnings": warnings,
         "install_hints": install_hints,
+        "studio": _studio_readiness(),
     }
+
+
+def _studio_readiness() -> dict[str, Any]:
+    """v0.3: the API key (masked), lane order and managed runtimes, so setup can be checked in one place.
+
+    Review LOW 24 (WS1.7). Every probe is best effort: doctor must never fail because one of them did.
+    """
+    out: dict[str, Any] = {}
+    try:
+        from antigravity_studio import keystore
+
+        found = keystore.resolve_key()
+        out["google_key"] = {"connected": found is not None,
+                             "masked": keystore.mask(found.value) if found else None,
+                             "source": found.source if found else None}
+    except Exception as exc:  # noqa: BLE001 - a broken keychain is reported, not raised
+        out["google_key"] = {"connected": False, "error": type(exc).__name__}
+    try:
+        from antigravity_studio import lanes
+
+        cfg = lanes.load_config()
+        out["lanes"] = {"order": list(cfg.order), "lane_f_mode": cfg.lane_f_mode,
+                        "has_flow_subscription": cfg.has_flow_subscription}
+    except Exception as exc:  # noqa: BLE001
+        out["lanes"] = {"error": type(exc).__name__}
+    try:
+        from antigravity_studio import runtimes
+
+        status = runtimes.runtime_status()
+        out["runtimes"] = {name: bool((info or {}).get("present")) for name, info in
+                           (status.get("runtimes") or {}).items()}
+    except Exception as exc:  # noqa: BLE001
+        out["runtimes"] = {"error": type(exc).__name__}
+    return out
 
 
 def _complex_caption_readiness(blocked: list[str] | None = None) -> dict[str, Any]:

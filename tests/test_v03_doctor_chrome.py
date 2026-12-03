@@ -127,6 +127,18 @@ def test_doctor_hint_is_not_macos_only(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(doctor, "_probe_chrome_cdp", lambda **_k: {"live": False, "mode": "unreachable", "port": 9222})
     report = doctor.run_doctor()
     hint = next(w for w in report["warnings"] if "Chrome" in w and "CDP" in w)
-    assert "chrome://inspect/#remote-debugging" in hint
+    assert "agstudio browser setup" in hint  # the studio's own Chrome profile is the v0.3 path
     assert "--remote-debugging-port=9222" in hint
     assert "macOS" not in hint and "Library/Application Support" not in hint
+
+
+
+def test_doctor_reports_key_lanes_and_runtimes_without_leaking_the_key(monkeypatch, tmp_path):
+    """Review LOW 24 (WS1.7): one place to see whether setup worked."""
+    monkeypatch.setenv("AGSTUDIO_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaFAKEFAKEFAKEFAKEFAKEFAKEFAKEab12")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    studio = doctor._studio_readiness()
+    assert studio["google_key"] == {"connected": True, "masked": "...ab12", "source": "env:GEMINI_API_KEY"}
+    assert "FAKE" not in str(studio)
+    assert studio["lanes"]["order"] and set(studio["runtimes"]) >= {"sface", "yunet", "agent-browser"}
