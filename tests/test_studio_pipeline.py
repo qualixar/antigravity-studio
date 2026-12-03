@@ -14,6 +14,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
 
+from antigravity_studio import tool_registry
 from antigravity_studio.cli import main as cli_main
 from antigravity_studio.gates import run_all_gates, run_cast_drift_gate, sanitize_pil_banner_text
 from antigravity_studio.hashing import read_json, sha256_file, write_json_atomic
@@ -204,7 +205,7 @@ def test_live_mcp_stdio_exchange(tmp_path: Path) -> None:
             await session.initialize()
             tools = await session.list_tools()
             tool_names = {t.name for t in tools.tools}
-            assert len(tools.tools) == 23
+            assert len(tools.tools) == 23 + len(tool_registry.load_all())  # 23 hand-written + registry
             assert {"studio_review_step", "studio_set_mode"}.issubset(tool_names)
 
             proj = tmp_path / "mcp_proj"
