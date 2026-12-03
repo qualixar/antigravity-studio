@@ -3,6 +3,55 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.3.0] - 2026-12-03
+
+Cast Lock: the same face, outfit, product and place from the first frame to the last, with Google tools only.
+
+### Added
+- **Cast Lock and the asset vault.** Characters, products, locations and a style bible live in one vault (manifest
+  schema 2.0.0; 1.0.0 projects still load). Every reference image needs a SHA-256 receipt that still matches the file
+  before it is used, and each shot gets the exact identity text and approved plates for its cast.
+- **Face identity gate.** OpenCV YuNet + SFace (Apache-2.0 / MIT weights, pinned by SHA-256) score every keyframe and
+  take against the approved anchors. `identity calibrate` fits the threshold from your own photos (zero false accepts,
+  at least 95% recall, never below OpenCV's 0.363 floor); anything it cannot score goes to a human. Faces are found
+  at several scales, so close-ups and small faces in wide shots are both measured.
+- **Chained storyboard and shots (Lane K).** Start keyframes are made shot by shot with Nano Banana, each conditioned
+  on the last, and judged by Gate 2A (face, wardrobe, product, location, style) before any video money is spent. Shots
+  animate with Gemini Omni 1.2 Flash through the Interactions API, with takes, reshoots with a fix note, a two-reshoot
+  cap and last-frame bridging between shots.
+- **Lane F: Google Flow through your own Chrome.** A dedicated Chrome profile you sign in to yourself, driven by the
+  pinned agent-browser helper (about 16 ms per element lookup). Flow's controls were captured from the live page and
+  proven with a real clip. Assisted by default (you press Start generation); auto-submit is opt-in, one at a time and
+  at least 20 seconds apart. Challenges (sign-in, captcha, "too quickly") stop the run with a screenshot and are never
+  retried; paid 4K upscales are refused.
+- **Access lanes, key store and budget.** `connect google` stores an AI Studio key in the OS keychain (masked as
+  `...ab12` everywhere), `models list` shows what the key can use, and a per-stage router picks Flow, the key, Vertex
+  or a hand-off file and never switches to a paid lane silently. Every paid call reserves budget first (default cap
+  $25 per project) and is recorded in an idempotent ledger, so a crash never pays twice.
+- **One-line install for non-technical users.** `install.sh` / `install.ps1` bring uv (which brings Python), then
+  `agstudio setup` installs the plugin, the face models, the browser helper and a pinned Node runtime. Every download
+  comes from an allowlist with a pinned SHA-256. `upgrade`, `uninstall` (dry run first) and `runtimes status|install`.
+- **Director workflow.** A stage graph (director, producer or auto approvals) with `stage next` in plain language,
+  versioned rough, director and final cuts (J/L-cuts and luma match opt-in), a faceless mode with Ken Burns, a review
+  page with copy-paste approve and reshoot commands, a YouTube package, export presets, script import, templates, a
+  character library and Gemini TTS voices.
+- **Every tool on both surfaces.** One typed function defines each MCP tool and its CLI command (`--json` on all of
+  them); a parity test fails if they drift, and `docs/cli.md` is generated from the parser.
+- **Retries everywhere.** Errors are classified (RETRYABLE, FIX_INPUT, POLICY, AUTH, QUOTA, UI_CHANGED, CHALLENGE,
+  INTERNAL) with full-jitter backoff only where a retry can help, and every failure tells the agent what to do next.
+
+### Verified live on 3 December 2026
+- Lane K image and video against the real API: a Nano Banana 2.1 portrait from one reference photo (16 s, $0.0336)
+  and a 4-second Omni 1.2 Flash clip from it (39 s, $0.28), both receipted and on the budget ledger.
+- Lane F in Flow: an Omni 1.2 Flash avatar clip (15 s, 720p) from a saved avatar plus a studio portrait; every
+  second of it passes the calibrated face gate (0.59 to 0.70).
+- Identity calibration on real data: 24 frames of one person against 22 different people, including look-alikes:
+  zero false accepts, 95.8% recall.
+
+### Changed
+- Version 0.3.0 across Python, npm, the MCP registry entry and both installers (a test keeps them in step).
+- Uninstall only ever deletes a data folder that is provably the studio's.
+
 ## [0.2.3] - 2026-12-03
 
 ### Fixed
