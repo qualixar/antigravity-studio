@@ -138,3 +138,10 @@ def test_install_sh_gives_setup_the_terminal_under_curl_pipe():
     # `curl ... | sh` makes stdin the script itself; the interactive wizard must read /dev/tty.
     text = (ROOT / "install.sh").read_text(encoding="utf-8")
     assert 'agstudio setup "$@" </dev/tty' in text
+
+
+def test_installers_pin_the_package_version():
+    import tomllib
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert f"AGSTUDIO_VERSION:-{version}}}" in (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert f'else {{ "{version}" }}' in (ROOT / "install.ps1").read_text(encoding="utf-8")
