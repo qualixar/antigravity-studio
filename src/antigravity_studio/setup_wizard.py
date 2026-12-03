@@ -17,7 +17,7 @@ from typing import Any
 from antigravity_studio.doctor import run_doctor
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure, classify_exception
 from antigravity_studio.fetch import fetch_allowlisted
-from antigravity_studio.paths import user_data_dir
+from antigravity_studio.paths import mark_data_dir, user_data_dir
 from antigravity_studio.plugin_install import (
     PLUGIN_NAME,
     TARGETS,
@@ -261,7 +261,7 @@ def _lanes_step(opts: SetupOptions, lanes: list[str], answers: _Answers, deps: S
     payload = {"order": lanes, "lane_f_mode": "assisted", "has_flow_subscription": answers.has_flow,
                "free_tier_acknowledged": False}
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        mark_data_dir(path.parent)  # lets uninstall --purge-data recognise this folder as the studio's
         with path.open("x", encoding="utf-8") as handle:
             handle.write(json.dumps(payload, indent=2) + "\n")
     except FileExistsError:

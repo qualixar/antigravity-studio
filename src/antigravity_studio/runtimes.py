@@ -22,7 +22,7 @@ from antigravity_studio.fetch import (
     load_allowlist,
     select_item,
 )
-from antigravity_studio.paths import runtimes_dir
+from antigravity_studio.paths import mark_data_dir, runtimes_dir
 from antigravity_studio.toolpaths import which
 
 RUNTIME_NAMES = ("node", "agent-browser", "sface", "yunet")
@@ -116,6 +116,8 @@ def ensure_runtime(
     if name not in RUNTIME_NAMES:
         raise _unknown_runtime(name)
     plat = platform or current_platform()
+    if dest_root is None:
+        mark_data_dir(runtimes_dir().parent)  # the default data folder: recognisable by uninstall --purge-data
     result = fetcher(name, platform=plat, dest_root=dest_root)
     return _info(name, result.item, result.path, cached=result.cached, platform=plat)
 

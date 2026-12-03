@@ -24,7 +24,7 @@ from antigravity_studio.errors import (
     redact,
 )
 from antigravity_studio.fetch import fetch_allowlisted
-from antigravity_studio.paths import APP_DIR_NAME, user_data_dir
+from antigravity_studio.paths import DATA_DIR_MARKER, default_data_dir, user_data_dir
 from antigravity_studio.plugin_install import (
     PLUGIN_NAME,
     _plugin_backups_root,
@@ -112,22 +112,28 @@ def _unsafe(detail: str) -> StudioError:
     ))
 
 
-DATA_DIR_MARKER = ".antigravity-studio-data"  # an AGSTUDIO_DATA_DIR folder must carry this to be purged
 
 
-def _checked_data_dir(data_dir: Path, home: Path) -> Path:
-    """Resolve ``data_dir``; refuse home, anything containing home, a drive root, or a folder that is
-    not provably the studio's own (named ``antigravity-studio`` or carrying the marker file).
+def _checked_data_dir(data_dir: Path, home: Path, default: Path | None = None) -> Path:
+    """Resolve ``data_dir`` and refuse anything that is not provably the studio's own data folder.
 
-    The last rule matters because AGSTUDIO_DATA_DIR can point anywhere: pointed at ~/Documents it would
-    pass the home checks, and a purge would empty it.
+    Allowed: the OS default data folder, or a custom AGSTUDIO_DATA_DIR that carries the marker file the
+    studio writes there. Refused: home or anything containing it, a drive root, a symlink, a folder
+    holding a git repository, and any other folder (pre-release review CRITICAL 3: a folder merely
+    named ``antigravity-studio``, such as a clone of this repo, used to pass).
     """
+    if data_dir.is_symlink():
+        raise _unsafe(f"refused {data_dir}: it is a symbolic link")
     resolved = data_dir.resolve()
     home_resolved = home.resolve()
     if resolved == home_resolved or resolved in home_resolved.parents or resolved == Path(resolved.anchor):
         raise _unsafe(f"refused {resolved}: it is or contains the home folder")
-    if resolved.exists() and resolved.name != APP_DIR_NAME and not (resolved / DATA_DIR_MARKER).is_file():
-        raise _unsafe(f"refused {resolved}: not named {APP_DIR_NAME} and has no {DATA_DIR_MARKER} marker")
+    if resolved.exists():
+        if (resolved / ".git").exists():
+            raise _unsafe(f"refused {resolved}: it holds a git repository")
+        is_default = default is not None and resolved == default.resolve()
+        if not is_default and not (resolved / DATA_DIR_MARKER).is_file():
+            raise _unsafe(f"refused {resolved}: not the default data folder and has no {DATA_DIR_MARKER} marker")
     return resolved
 
 
@@ -234,12 +240,13 @@ def uninstall(
     data = data_dir if data_dir is not None else user_data_dir()
     manual = _manual_steps(plugins_root if plugins_root is not None else antigravity_plugins_root())
     try:
-        resolved = _checked_data_dir(data, home_dir) if purge_data else data
+        default = default_data_dir(home=home_dir) if data_dir is None else None
+        resolved = _checked_data_dir(data, home_dir, default) if purge_data else data
     except StudioError as err:
         return failure_payload(err.failure)
     if not confirm:
         return {"ok": True, "executed": False, "plan": _plan(data, purge_data),
-                "will_delete": [str(data)] if purge_data else [], "manual_steps": manual}
+                "will_delete": [str(resolved)] if purge_data else [], "manual_steps": manual}
     steps: list[dict[str, Any]] = []
     if purge_data:
         steps.append(_purge_step(resolved))

@@ -11,6 +11,7 @@ import pytest
 from antigravity_studio import maintenance, tool_registry
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.fetch import FetchResult, load_allowlist, select_item
+from antigravity_studio.paths import DATA_DIR_MARKER
 
 UV = "/fake/bin/uv"
 
@@ -43,6 +44,7 @@ def data(tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (d / "runtimes" / "node").mkdir(parents=True)
     (d / "runtimes" / "node" / "blob").write_bytes(b"x")
     (d / "lanes.json").write_text("{}", encoding="utf-8")
+    (d / DATA_DIR_MARKER).write_text("", encoding="utf-8")  # setup writes this into a custom data folder
     monkeypatch.setenv("AGSTUDIO_DATA_DIR", str(d))
     return d
 
@@ -295,7 +297,7 @@ def test_purge_refuses_a_foreign_folder_even_outside_home(tmp_path):
 
 
 def test_purge_allows_marked_custom_folder(tmp_path):
-    from antigravity_studio.maintenance import DATA_DIR_MARKER, uninstall
+    from antigravity_studio.maintenance import uninstall
     home = tmp_path / "home"
     home.mkdir()
     custom = tmp_path / "studio-data-elsewhere"
@@ -306,3 +308,61 @@ def test_purge_allows_marked_custom_folder(tmp_path):
                     which_fn=lambda _n: None, plugins_root=tmp_path / "plugins")
     assert not custom.exists()
     assert out["steps"][0]["ok"] is True
+
+
+
+# --- pre-release review CRITICAL 3 ---------------------------------------------------------------
+def _try_purge(tmp_path: Path, target: Path) -> dict:
+    from antigravity_studio.maintenance import uninstall
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return uninstall(confirm=True, purge_data=True, data_dir=target, home=home,
+                     which_fn=lambda _n: None, plugins_root=tmp_path / "plugins")
+
+
+def test_purge_refuses_a_clone_merely_named_like_the_studio(tmp_path):
+    clone = tmp_path / "code" / "antigravity-studio"
+    (clone / ".git").mkdir(parents=True)
+    (clone / "src.py").write_text("keep", encoding="utf-8")
+    out = _try_purge(tmp_path, clone)
+    assert out["ok"] is False and out["code"] == "data_dir_unsafe" and (clone / "src.py").exists()
+    (clone / DATA_DIR_MARKER).write_text("", encoding="utf-8")  # even a marker never makes a git repo purgeable
+    assert _try_purge(tmp_path, clone)["code"] == "data_dir_unsafe" and (clone / "src.py").exists()
+
+
+def test_purge_refuses_an_unmarked_folder_named_like_the_studio(tmp_path):
+    named = tmp_path / "elsewhere" / "antigravity-studio"
+    named.mkdir(parents=True)
+    (named / "x").write_text("keep", encoding="utf-8")
+    assert _try_purge(tmp_path, named)["code"] == "data_dir_unsafe" and (named / "x").exists()
+
+
+def test_purge_refuses_a_symlinked_data_folder(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / DATA_DIR_MARKER).write_text("", encoding="utf-8")
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    assert _try_purge(tmp_path, link)["code"] == "data_dir_unsafe" and real.exists()
+
+
+def test_default_data_folder_is_purgeable_without_a_marker(tmp_path, monkeypatch):
+    from antigravity_studio import maintenance
+    home = tmp_path / "home"
+    default = tmp_path / "default" / "antigravity-studio"
+    (default / "runtimes").mkdir(parents=True)
+    monkeypatch.delenv("AGSTUDIO_DATA_DIR", raising=False)
+    monkeypatch.setattr(maintenance, "user_data_dir", lambda: default)
+    monkeypatch.setattr(maintenance, "default_data_dir", lambda home=None: default)
+    home.mkdir()
+    out = maintenance.uninstall(confirm=False, purge_data=True, home=home, which_fn=lambda _n: None,
+                                plugins_root=tmp_path / "plugins")
+    assert out["ok"] and out["will_delete"] == [str(default.resolve())]
+
+
+def test_mark_data_dir_writes_the_marker_once(tmp_path):
+    from antigravity_studio.paths import mark_data_dir
+    target = tmp_path / "d"
+    mark_data_dir(target)
+    mark_data_dir(target)
+    assert (target / DATA_DIR_MARKER).is_file()

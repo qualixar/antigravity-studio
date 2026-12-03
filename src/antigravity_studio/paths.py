@@ -15,6 +15,9 @@ from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 
 APP_DIR_NAME = "antigravity-studio"
 DATA_DIR_ENV = "AGSTUDIO_DATA_DIR"
+# Written into the data folder by setup and runtime installs; uninstall --purge-data only deletes a custom
+# AGSTUDIO_DATA_DIR that carries it (pre-release review CRITICAL 3).
+DATA_DIR_MARKER = ".antigravity-studio-data"
 _PLUGINS_PARTS = (".gemini", "config", "plugins")
 
 
@@ -82,3 +85,23 @@ def runtimes_dir(
 ) -> Path:
     """Return the directory that holds downloaded runtimes."""
     return user_data_dir(platform=platform, env=env, home=home) / "runtimes"
+
+
+def default_data_dir(*, platform: str | None = None, env: Mapping[str, str] | None = None,
+                     home: Path | None = None) -> Path:
+    """The OS default data folder, ignoring any AGSTUDIO_DATA_DIR override."""
+    base_env = {k: v for k, v in (env if env is not None else os.environ).items() if k != DATA_DIR_ENV}
+    return _platform_base(platform if platform is not None else sys.platform, base_env,
+                          home if home is not None else Path.home())
+
+
+def mark_data_dir(path: Path) -> None:
+    """Create ``path`` and its studio marker (best effort: a read-only disk must not break setup)."""
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        marker = path / DATA_DIR_MARKER
+        if not marker.exists():
+            marker.write_text("This folder holds Antigravity Studio data and may be deleted by its uninstaller.\n",
+                              encoding="utf-8")
+    except OSError:
+        pass
