@@ -41,6 +41,11 @@ _COLLECTIONS = {"character": "characters", "product": "products", "location": "l
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 
 
+def is_valid_id(value: object) -> bool:
+    """True for a vault id: lowercase letters, digits, - and _, 2 to 64 characters."""
+    return isinstance(value, str) and _ID_RE.match(value) is not None
+
+
 # --------------------------------------------------------------------------- manifest access
 
 

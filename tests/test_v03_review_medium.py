@@ -215,3 +215,96 @@ def test_bridge_records_a_state_receipt(monkeypatch, tmp_path: Path):
     real = real_vault.register_image(root, done["path"], artifact_id="bridge_s01", stage="frame_bridge")
     assert real["stage"] == "frame_bridge"
     assert real_vault.image_verified(root, load_state(root), done["path"]) == (True, "")
+
+
+# --------------------------------------------------------------------------- 17: create tools validate, then route
+
+
+def _route(monkeypatch, lane: str, *, confirm: bool = False, model: str | None = "gemini-nano-banana-2.1"):
+    from antigravity_studio import lanes, production_common
+
+    seen: list[dict] = []
+
+    def fake(stage, **kw):
+        seen.append({"stage": stage, **kw})
+        return lanes.RouteDecision(stage, lane, model, "test route", requires_confirmation=confirm and not kw.get("confirmed_paid"),
+                                   costs_money=lane == "K")
+
+    monkeypatch.setattr(production_common, "decide_route", fake)
+    return seen
+
+
+def _fake_media(monkeypatch, calls: list):
+    import sys
+    import types
+
+    from tests.helpers import make_textured_png
+
+    def fake_generate(**kw):
+        calls.append(kw)
+        make_textured_png(Path(kw["out_path"]), "#808080", "#D4A359")
+        return {"ok": True}
+
+    mod = types.ModuleType("antigravity_studio.google_media")
+    mod.generate_image = fake_generate
+    monkeypatch.setitem(sys.modules, "antigravity_studio.google_media", mod)
+
+
+def _cast(root: Path, **kw):
+    from antigravity_studio import studio_tools
+
+    return studio_tools.studio_cast_create(project_dir=str(root), cid=kw.pop("cid", "hero"), name="Hero",
+                                           identity_block="tall, grey beard", **kw)
+
+
+def test_create_tools_validate_ids_before_importing_or_generating(monkeypatch, tmp_path: Path):
+    from antigravity_studio import studio_tools
+    from tests.helpers import make_textured_png
+
+    calls: list = []
+    _fake_media(monkeypatch, calls)
+    seen = _route(monkeypatch, "K")
+    img = tmp_path / "img.png"
+    make_textured_png(img, "#202020", "#AA5533")
+    root = tmp_path / "p"
+    with pytest.raises(StudioError) as err:
+        _cast(root, cid="Rudra", front=str(img), generate=True)
+    assert err.value.failure.code == "bad_id"
+    with pytest.raises(StudioError) as err:
+        studio_tools.studio_product_create(project_dir=str(root), pid="Bad Id", name="B", front=str(img))
+    assert err.value.failure.code == "bad_id"
+    with pytest.raises(StudioError) as err:
+        studio_tools.studio_location_create(project_dir=str(root), lid="X", name="L", description="d", plates=[str(img)])
+    assert err.value.failure.code == "bad_id"
+    assert calls == [] and seen == []  # nothing generated, nothing routed
+    assert not (root / "cast").exists() and not (root / "products").exists() and not (root / "locations").exists()
+
+
+def test_cast_generate_uses_the_routers_model_and_lane(monkeypatch, tmp_path: Path):
+    calls: list = []
+    _fake_media(monkeypatch, calls)
+    seen = _route(monkeypatch, "K", model="gemini-router-pick")
+    res = _cast(tmp_path / "p", generate=True)
+    assert seen[0]["stage"] == "image" and res["generated"] is True and res["lane"] == "K"
+    assert len(calls) == 4 and {c["model"] for c in calls} == {"gemini-router-pick"}
+
+
+def test_cast_generate_waits_for_paid_confirmation(monkeypatch, tmp_path: Path):
+    calls: list = []
+    _fake_media(monkeypatch, calls)
+    seen = _route(monkeypatch, "K", confirm=True)
+    res = _cast(tmp_path / "p", generate=True)
+    assert res["ok"] is False and res["needs_confirmation"] is True and res["usd"] > 0 and calls == []
+    assert not (tmp_path / "p" / "cast").exists()
+    again = _cast(tmp_path / "p", generate=True, confirmed_paid=True)
+    assert seen[-1]["confirmed_paid"] is True and seen[0]["confirmed_paid"] is False
+    assert not again.get("needs_confirmation")
+
+
+def test_cast_generate_on_a_lane_that_is_not_k_writes_prompts_and_spends_nothing(monkeypatch, tmp_path: Path):
+    calls: list = []
+    _fake_media(monkeypatch, calls)
+    _route(monkeypatch, "F", model="flow-image")
+    res = _cast(tmp_path / "p", generate=True)
+    assert calls == [] and res["generated"] is False and res["lane"] == "F"
+    assert (tmp_path / "p" / res["handoff_prompts"]).is_file() and "lane F" in res["next_step"]

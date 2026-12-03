@@ -75,7 +75,7 @@ agstudio browser setup [--url]
 agstudio budget set-cap --project-dir --usd
 agstudio budget status --project-dir
 agstudio cast approve --project-dir --cid [--human-confirmed/--no-human-confirmed]
-agstudio cast create --project-dir --cid --name --identity-block [--negative-prompt] [--voice-id] [--front] [--three-quarter] [--profile] [--generate/--no-generate]
+agstudio cast create --project-dir --cid --name --identity-block [--negative-prompt] [--voice-id] [--front] [--three-quarter] [--profile] [--generate/--no-generate] [--confirmed-paid/--no-confirmed-paid]
 agstudio keyframes --project-dir [--shot-ids]
 agstudio connect google [--key] [--key-stdin/--no-key-stdin] [--remove/--no-remove]
 agstudio continue --project-dir [--max-steps] [--dry-run/--no-dry-run]

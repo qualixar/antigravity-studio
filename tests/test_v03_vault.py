@@ -188,8 +188,12 @@ def test_cast_generate_uses_google_media_with_turnaround_then_plates(tmp_path: P
     fake = types.ModuleType("antigravity_studio.google_media")
     fake.generate_image = fake_generate  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "antigravity_studio.google_media", fake)
+    from antigravity_studio import lanes, production_common
+
+    monkeypatch.setattr(production_common, "decide_route", lambda stage, **kw: lanes.RouteDecision(
+        stage, "K", lanes.DEFAULT_IMAGE_MODEL, "test key"))  # review MEDIUM 17: generation follows the lane router
     res = _create(tmp_path / "p", generate=True)
-    assert res["missing_views"] == [] and len(calls) == 4
+    assert res["missing_views"] == [] and len(calls) == 4 and {c["model"] for c in calls} == {lanes.DEFAULT_IMAGE_MODEL}
     assert calls[0]["reference_paths"] == [] and "turnaround" in calls[0]["prompt"].lower()
     assert all("grey" in c["prompt"] for c in calls)
     assert [Path(p).name for p in calls[1]["reference_paths"]] == ["hero_turnaround.png"]
