@@ -129,8 +129,8 @@ def _read_entry(cid: str) -> tuple[Path, dict[str, Any]]:
     try:
         manifest = read_json(target / LIBRARY_MANIFEST)
         if not isinstance(manifest, dict):
-            raise ValueError("not an object")
-    except (OSError, ValueError) as exc:
+            raise TypeError("not an object")
+    except (OSError, ValueError, TypeError) as exc:
         raise fix_input("not_in_library", f"No character '{cid}' in your library.",
                         "List what is saved with: agstudio library list") from exc
     return target, manifest

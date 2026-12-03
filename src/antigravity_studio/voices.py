@@ -123,7 +123,7 @@ def _post(key: str, body: dict[str, Any], base_url: str) -> Any:
     request = urllib.request.Request(
         url, data=json.dumps(body).encode("utf-8"), method="POST",
         headers={"x-goog-api-key": key, "Content-Type": "application/json", "Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SEC) as response:  # noqa: S310 - https/localhost only
+    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SEC) as response:
         raw = response.read()
     try:
         return json.loads(raw)

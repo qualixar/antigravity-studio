@@ -139,8 +139,8 @@ def _shot_card(project_dir: Path, shot: dict[str, Any]) -> str:
 def _shot_section(project_dir: Path, shot: dict[str, Any]) -> str:
     project = shlex.quote(str(project_dir))
     shot_id = str(shot.get("id", "?"))
-    approve = _cmd(project, "agstudio storyboard approve --project-dir {project} --shot-id {shot}", shot=shot_id)
-    reshoot = _cmd(project, "agstudio shot reshoot --project-dir {project} --shot-id {shot}", shot=shot_id)
+    approve = _cmd(project, "agstudio storyboard approve --project-dir {project} --shot-ids {shot}", shot=shot_id)
+    reshoot = _cmd(project, "agstudio shot reshoot --project-dir {project} --shot-id {shot} --reason \"describe what to fix\"", shot=shot_id)
     prompt = shot.get("prompt")
     return (
         f"<section id=\"shot-{_e(shot_id)}\"><h2>Shot {_e(shot_id)}</h2>"

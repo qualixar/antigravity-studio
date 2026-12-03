@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -146,3 +147,26 @@ def test_both_tools_are_registered_with_cli_paths():
     names = {s.name: s.cli for s in tool_registry.load_all()}
     assert names["studio_review_page"] == ("review-page",)
     assert names["studio_package_youtube"] == ("package", "youtube")
+
+
+def test_every_printed_command_parses_with_the_real_cli():
+    """The review page prints copy-paste commands; each must be accepted by agstudio's own parser."""
+    import shlex
+
+    from antigravity_studio import review_page
+    from antigravity_studio.cli import build_parser
+
+    parser = build_parser()
+    project = "/tmp/proj"
+    commands = [
+        review_page._cmd(project, "agstudio take choose --project-dir {project} --shot-id {shot} --take-id {take}",
+                         shot="s01", take="t1"),
+        review_page._cmd(project, "agstudio storyboard approve --project-dir {project} --shot-ids {shot}", shot="s01"),
+        review_page._cmd(project, 'agstudio shot reshoot --project-dir {project} --shot-id {shot} '
+                                  '--reason "describe what to fix"', shot="s01"),
+    ]
+    source = Path(review_page.__file__).read_text(encoding="utf-8")
+    assert source.count('"agstudio ') == len(commands), "a new printed command needs a parse check here"
+    for command in commands:
+        args = parser.parse_args(shlex.split(command)[1:])
+        assert getattr(args, "_studio_tool", None), command

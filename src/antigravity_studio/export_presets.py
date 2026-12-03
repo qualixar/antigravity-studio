@@ -14,10 +14,15 @@ from pathlib import Path
 from typing import Any
 
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
-from antigravity_studio.hashing import safe_resolve_inside, sha256_file, utc_now_iso, write_json_atomic
+from antigravity_studio.hashing import (
+    safe_resolve_inside,
+    sha256_file,
+    utc_now_iso,
+    write_json_atomic,
+)
 from antigravity_studio.project_view import fix_input, project_path
-from antigravity_studio.toolpaths import ffmpeg_exe
 from antigravity_studio.tool_registry import studio_tool
+from antigravity_studio.toolpaths import ffmpeg_exe
 
 PRESETS: dict[str, tuple[int, int]] = {
     "youtube_16x9": (1920, 1080),

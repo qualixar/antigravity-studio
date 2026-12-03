@@ -36,7 +36,7 @@ DESCRIPTION_LANGS = {
     "en": "[Write a two or three sentence summary of the film here.]",
     "hi": "[यहाँ फ़िल्म का दो-तीन वाक्य का सार लिखें।]",
 }
-_STOP = frozenset("the and for with from that this your you are was has have into about over out how why what".split())
+_STOP = frozenset(["the", "and", "for", "with", "from", "that", "this", "your", "you", "are", "was", "has", "have", "into", "about", "over", "out", "how", "why", "what"])
 
 
 def _timestamp(seconds: float) -> str:

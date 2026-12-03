@@ -13,7 +13,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from antigravity_studio import character_library, voices
-from antigravity_studio.character_library import studio_library_list, studio_library_save, studio_library_use
+from antigravity_studio.character_library import (
+    studio_library_list,
+    studio_library_save,
+    studio_library_use,
+)
 from antigravity_studio.errors import ErrorClass, StudioError
 from antigravity_studio.retry import RetryPolicy
 from antigravity_studio.voices import studio_voice_line, studio_voice_map
@@ -67,7 +71,7 @@ def test_save_list_use_roundtrip(library_env):
     other = tmp / "other"
     other.mkdir()
     used = studio_library_use(project_dir=str(other), cid="rudra")
-    assert used["ok"] and sorted(used["files"])[0] == "cast/rudra_front.png"
+    assert used["ok"] and min(used["files"]) == "cast/rudra_front.png"
     assert (other / "cast/rudra_front_2.png").read_bytes() == b"P"
     assert used["entry"]["turnaround_sheet"] == "cast/rudra_turnaround.png"
     assert used["register"]["command"].startswith("agstudio cast create --project-dir ")
