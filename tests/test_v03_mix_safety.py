@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from antigravity_studio import audio_mix
 from antigravity_studio.audio_mix import loudnorm_two_pass
 from antigravity_studio.hashing import read_json, write_json_atomic
-from antigravity_studio.media import probe_media
-from antigravity_studio.movie_mix import movie_mix
+from antigravity_studio.media import measure_loudness, probe_media
+from antigravity_studio.movie_mix import _loudness_findings, movie_mix
+from antigravity_studio.state import record_receipt
 from tests.helpers import FFMPEG
 from tests.test_v02_movie import _build_project
 
@@ -27,6 +30,11 @@ def _lavfi_wav(path: Path, expr: str) -> Path:
 # Quiet tremolo tone: loudnorm reports input_i = -inf, which used to crash pass 2.
 NEAR_SILENT = "sine=f=300:d=4,volume=-47dB,tremolo=f=2:d=1"
 TRUE_SILENCE = "anullsrc=channel_layout=stereo:sample_rate=48000:d=3"
+# Quiet noise bed (about -57 LUFS) with short loud clicks: loudnorm needs a huge gain and overshoots the ceiling.
+QUIET_WITH_CLICKS = (
+    "anoisesrc=d=6:a=0.01:c=white:r=48000:seed=2,volume=-30dB,aeval='val(0)*(1+30*lt(mod(t,1),0.01))':c=same"
+)
+
 
 @pytest.mark.parametrize("expr", [NEAR_SILENT, TRUE_SILENCE])
 def test_loudnorm_two_pass_survives_silent_input(tmp_path: Path, expr: str) -> None:
@@ -36,6 +44,45 @@ def test_loudnorm_two_pass_survives_silent_input(tmp_path: Path, expr: str) -> N
     assert res["loudness"]["silent"] is True
     assert any("silent" in w.lower() for w in res["warnings"])
     assert (tmp_path / "out.mp4").is_file() and probe_media(tmp_path / "out.mp4")["has_audio"]
+
+
+def test_quiet_source_with_clicks_meets_true_peak_ceiling(tmp_path: Path) -> None:
+    src = _lavfi_wav(tmp_path / "clicks.wav", QUIET_WITH_CLICKS)
+    before = measure_loudness(src)
+    assert before["integrated_lufs"] < -40  # a huge gain is needed to reach -14 LUFS
+    res = loudnorm_two_pass(src, tmp_path / "out.mp4", target_lufs=-14.0, max_true_peak_dbtp=-1.0)
+    assert res["ok"] is True, res
+    after = measure_loudness(tmp_path / "out.mp4")
+    assert after["true_peak_dbtp"] <= -1.0, after
+    assert abs(res["loudness"]["true_peak_dbtp"] - after["true_peak_dbtp"]) < 0.2
+    assert res["target_lufs_used"] == -14.0 and res["warnings"] == []  # the safety limiter alone is enough here
+
+
+def _fake_measure(values: list[float]) -> Any:
+    seq = iter(values)
+
+    def measure(_path: Path) -> dict[str, Any]:
+        return {"ok": True, "integrated_lufs": -14.0, "true_peak_dbtp": next(seq), "lra_lu": 1.0}
+
+    return measure
+
+
+def test_second_attempt_lowers_target_when_first_overshoots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src = _lavfi_wav(tmp_path / "tone.wav", "sine=f=440:d=3,volume=-20dB")
+    monkeypatch.setattr(audio_mix, "measure_loudness", _fake_measure([-0.2, -1.6]))
+    res = loudnorm_two_pass(src, tmp_path / "out.mp4", target_lufs=-14.0, max_true_peak_dbtp=-1.0)
+    assert res["ok"] is True, res
+    assert res["target_lufs_used"] < -14.0
+    assert any("lowered" in w.lower() for w in res["warnings"])
+
+
+def test_both_attempts_failing_says_what_to_do(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src = _lavfi_wav(tmp_path / "tone.wav", "sine=f=440:d=3,volume=-20dB")
+    monkeypatch.setattr(audio_mix, "measure_loudness", _fake_measure([-0.2, -0.3]))
+    res = loudnorm_two_pass(src, tmp_path / "out.mp4", target_lufs=-14.0, max_true_peak_dbtp=-1.0)
+    assert res["ok"] is False
+    assert "-0.3 dBTP" in res["error"] and "gain_db" in res["error"] and "final cut again" in res["error"]
+    assert not (tmp_path / "out.mp4").exists()
 
 
 def _silent_manifest(root: Path) -> None:
@@ -58,3 +105,37 @@ def test_movie_mix_silent_mix_is_a_warning_not_a_crash(tmp_path: Path) -> None:
     assert any("silent" in w.lower() for w in res["warnings"])
     assert res["metrics"]["silent_mix"] is True
     assert probe_media(tmp_path / "exports" / "movie_master.mp4")["has_audio"]
+
+
+def test_movie_mix_quiet_native_audio_gets_a_master_instead_of_a_peak_error(tmp_path: Path) -> None:
+    """Quiet native audio with clicks (the real-world failure): the cut must finish under the ceiling."""
+    m = _build_project(tmp_path)
+    _silent_manifest(tmp_path)
+    manifest = read_json(tmp_path / "movie.manifest.json")
+    for shot in manifest["shots"]:
+        shot["keep_native_audio"] = True
+    write_json_atomic(tmp_path / "movie.manifest.json", manifest)
+    for shot in m["shots"]:
+        out = tmp_path / shot["output_path"]
+        res = subprocess.run(
+            [FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2.2",
+             "-f", "lavfi", "-i", QUIET_WITH_CLICKS, "-t", "2.2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-ar", "48000", "-ac", "2", str(out)],
+            capture_output=True, text=True, check=False,
+        )
+        assert res.returncode == 0, res.stderr
+        assert record_receipt(tmp_path, artifact_id=shot["id"], stage="shot", tool="google_flow", model="omni-flash",
+                              rel_file_path=shot["output_path"])["ok"]
+    res = movie_mix(tmp_path)
+    assert res["ok"] is True, res
+    assert res["metrics"]["true_peak_dbtp"] <= -1.0 + 0.5
+
+
+def test_peak_bound_quiet_mix_warns_but_too_loud_still_fails() -> None:
+    quiet_peaky = {"integrated_lufs": -18.0, "true_peak_dbtp": -1.1}
+    issues, warnings = _loudness_findings(quiet_peaky, -14.0, -1.0)
+    assert issues == [] and warnings and "native_audio_gain_db" in warnings[0]
+    issues, _ = _loudness_findings({"integrated_lufs": -18.0, "true_peak_dbtp": -9.0}, -14.0, -1.0)
+    assert any("outside" in i for i in issues)  # quiet but NOT peak-bound is still an error
+    issues, _ = _loudness_findings({"integrated_lufs": -10.0, "true_peak_dbtp": -1.1}, -14.0, -1.0)
+    assert any("outside" in i for i in issues)

@@ -126,6 +126,24 @@ def _normalize_shots(
     return concat_lines, upstream, None, luma_report
 
 
+def _loudness_findings(loud: dict[str, Any], target: float, max_tp: float) -> tuple[list[str], list[str]]:
+    """Split loudness verification into hard issues and warnings (peak-bound quiet mixes only warn)."""
+    issues: list[str] = []
+    warnings: list[str] = []
+    gap = float(loud["integrated_lufs"]) - target
+    peak = float(loud["true_peak_dbtp"])
+    if gap < -1.0 and peak >= max_tp - 1.5:  # quiet bed with loud peaks: the ceiling stops it getting louder
+        warnings.append(
+            f"Loudness is {loud['integrated_lufs']} LUFS, below the {target} LUFS target, because short loud peaks "
+            "reach the true-peak ceiling. Raise the quiet parts (native_audio_gain_db) if you want it louder."
+        )
+    elif abs(gap) > 1.0:
+        issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {target} +/- 1.")
+    if peak > max_tp + 0.5:
+        issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above {max_tp}.")
+    return issues, warnings
+
+
 def movie_mix(
     project_dir: Path,
     *,
@@ -279,11 +297,11 @@ def movie_mix(
             issues.append(f"Master is {probe.get('width')}x{probe.get('height')}, manifest says {manifest['resolution']}.")
         silent = bool(norm.get("silent"))
         lufs_used = float(norm.get("target_lufs_used", lufs))
+        warnings = list(norm.get("warnings", []))
         if not silent:
-            if abs(float(loud["integrated_lufs"]) - lufs_used) > 1.0:
-                issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {lufs_used} +/- 1.")
-            if float(loud["true_peak_dbtp"]) > max_tp + 0.5:
-                issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above {max_tp}.")
+            loud_issues, loud_warnings = _loudness_findings(loud, lufs_used, max_tp)
+            issues += loud_issues
+            warnings += loud_warnings
         speech_window = sum(float(s["duration_sec"]) for s, _ in timeline)
         if any(s.get("keep_native_audio", True) for s, _ in timeline) and mean_volume_db(
             out_path, duration=speech_window
@@ -330,7 +348,7 @@ def movie_mix(
         "master_path": str(out_path.resolve()),
         "captions": captions,
         "metrics": metrics,
-        "warnings": list(norm.get("warnings", [])),
+        "warnings": warnings,
         "receipt": receipt,
         "gate7": {"passed": gate7["passed"], "summary": gate7["summary"], "issues": gate7["issues"]},
         "next_step": "Run `agstudio export-desktop` to package the master, captions, thumbnail and SEO sheet."

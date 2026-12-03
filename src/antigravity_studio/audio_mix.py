@@ -43,7 +43,10 @@ def run_ffmpeg(cmd: list[str], *, timeout: int) -> tuple[bool, str]:
 
 
 SILENT_LUFS_FLOOR = -70.0  # below the EBU R128 absolute gate there is nothing to normalise
+LIMITER_MARGIN_DB = 0.5  # safety limiter sits this far under the true-peak ceiling
 LOUDNORM_AAC_HEADROOM_DB = 0.3  # loudnorm aims this far under the ceiling to leave AAC re-encode room
+TRUE_PEAK_TOLERANCE_DB = 0.05  # ebur128 reports one decimal; do not fail on rounding
+SECOND_ATTEMPT_DROP_DB = 1.0  # extra target reduction on the retry, on top of the measured overshoot
 SILENT_WARNING = "The mix is silent (no audible sound), so loudness was not normalised. Add dialogue, music or native shot audio if that is not intended."
 
 
@@ -69,6 +72,12 @@ def _is_silent(stats: dict[str, Any] | None) -> bool:
     except (KeyError, TypeError, ValueError):
         return True
     return not math.isfinite(measured) or measured < SILENT_LUFS_FLOOR
+
+
+def _limiter(ceiling_db: float) -> str:
+    """Sample-peak safety limiter at ``ceiling_db`` dBFS, without auto-levelling the output back up."""
+    limit = min(1.0, max(0.0625, 10 ** (ceiling_db / 20.0)))
+    return f"alimiter=limit={limit:.4f}:level=disabled"
 
 
 def _encode_to_tmp(ffmpeg: str, src: Path, dest: Path, af: str, timeout: int) -> tuple[Path | None, str]:
@@ -118,18 +127,29 @@ def _normalise_once(
             f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
             f"offset={stats['target_offset']}"
         )
-    tmp, err = _encode_to_tmp(ffmpeg, src, dest, f"{af},aresample=48000", timeout)
+    tmp, err = _encode_to_tmp(ffmpeg, src, dest, f"{af},aresample=48000,{_limiter(limiter_db)}", timeout)
     if tmp is None:
         return {"ok": False, "error": f"loudnorm pass 2 failed: {err}"}
     try:
         loud = measure_loudness(tmp)
         if not loud.get("ok"):
             return {"ok": False, "error": f"loudness verification failed: {loud.get('error')}"}
+        peak = float(loud["true_peak_dbtp"])
+        if peak > ceiling + TRUE_PEAK_TOLERANCE_DB:
+            return {"ok": False, "overshoot_dbtp": peak, "error": "true peak above ceiling"}
         os.replace(tmp, dest)
         return {"ok": True, "loudness": loud, "two_pass": bool(stats), "target_lufs_used": target, "warnings": []}
     finally:
         with contextlib.suppress(OSError):
             tmp.unlink()
+
+
+def _peak_failure(peak: float, ceiling: float) -> str:
+    return (
+        f"The loudest moment is still {peak:.1f} dBTP, above the {ceiling:.1f} dBTP ceiling, even after the safety "
+        "limiter and a lower loudness target. Lower the gain_db of the loudest music, sfx or dialogue entry (or "
+        "native_audio_gain_db) in the manifest, then run the final cut again."
+    )
 
 
 def loudnorm_two_pass(
@@ -149,10 +169,19 @@ def loudnorm_two_pass(
     ffmpeg = require_ffmpeg()
     ceiling = max_true_peak_dbtp
     first = _normalise_once(ffmpeg, src, dest, target=target_lufs, ceiling=ceiling,
-                            limiter_db=ceiling, timeout=timeout)
+                            limiter_db=ceiling - LIMITER_MARGIN_DB, timeout=timeout)
     if first.get("ok") or "overshoot_dbtp" not in first:
         return first
-    return first
+    over = float(first["overshoot_dbtp"]) - ceiling
+    lowered = round(target_lufs - over - SECOND_ATTEMPT_DROP_DB, 1)
+    second = _normalise_once(ffmpeg, src, dest, target=lowered, ceiling=ceiling,
+                             limiter_db=ceiling - LIMITER_MARGIN_DB - over - SECOND_ATTEMPT_DROP_DB, timeout=timeout)
+    if second.get("ok"):
+        note = f"Loudness target lowered from {target_lufs:.1f} to {lowered:.1f} LUFS to keep the true peak under {ceiling:.1f} dBTP."
+        return {**second, "warnings": [*second.get("warnings", []), note]}
+    if "overshoot_dbtp" in second:
+        return {"ok": False, "error": _peak_failure(float(second["overshoot_dbtp"]), ceiling)}
+    return second
 
 
 def mean_volume_db(media: Path, *, start: float = 0.0, duration: float | None = None) -> float | None:
