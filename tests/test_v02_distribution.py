@@ -17,6 +17,9 @@ from jsonschema import Draft202012Validator
 
 from antigravity_studio import __version__
 from antigravity_studio.plugin_install import install_plugin, plugin_kit_dir, resolve_launcher
+from antigravity_studio.tool_registry import load_all
+
+LEGACY_TOOL_COUNT = 23  # hand-written v0.1-v0.2 tools; registry tools (v0.3+) are added on top
 
 REPO = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
@@ -126,11 +129,11 @@ def _mcp_exchange(cmd: list[str], env: dict[str, str] | None = None) -> tuple[li
     return responses, stderr
 
 
-def test_mcp_stdio_is_pure_json_rpc_with_23_tools() -> None:
+def test_mcp_stdio_is_pure_json_rpc_with_all_tools() -> None:
     responses, stderr = _mcp_exchange([sys.executable, "-m", "antigravity_studio", "mcp"])
     assert all(r.get("jsonrpc") == "2.0" for r in responses)
     tools = {t["name"] for t in responses[1]["result"]["tools"]}
-    assert len(tools) == 23
+    assert len(tools) == LEGACY_TOOL_COUNT + len(load_all())
     assert {"studio_movie_mix", "studio_render_short_reel", "studio_verify_copyright", "studio_export_desktop",
             "studio_watch_downloads", "studio_movie_init", "studio_movie_cast_check"} <= tools
     assert stderr.strip() == "", stderr
@@ -145,7 +148,7 @@ def test_npm_launcher_doctor_and_silent_mcp() -> None:
     assert json.loads(doc.stdout)["version"] == __version__
     assert doc.stderr == ""
     responses, stderr = _mcp_exchange([NODE, launcher, "mcp"], env={**os.environ})
-    assert len(responses[1]["result"]["tools"]) == 23
+    assert len(responses[1]["result"]["tools"]) == LEGACY_TOOL_COUNT + len(load_all())
     assert stderr.strip() == "", stderr
 
 

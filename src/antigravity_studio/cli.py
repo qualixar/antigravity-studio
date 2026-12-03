@@ -87,6 +87,14 @@ def _format_human(payload: dict[str, Any]) -> str:
         lines.append(f"  ingested: {len(payload['ingested'])} file(s)")
         for item in payload["ingested"]:
             lines.append(f"    - [{item.get('kind')}] {item.get('dest')}")
+    if isinstance(payload.get("steps"), list):
+        lines.append("  steps:")
+        for item in payload["steps"]:
+            if not isinstance(item, dict):
+                continue
+            lines.append(f"    [{'OK' if item.get('ok') else 'FAIL'}] {item.get('step')}: {item.get('detail', '')}")
+            if item.get("fix"):
+                lines.append(f"        fix: {item['fix'].get('command') or item['fix']}")
     if payload.get("issues"):
         lines.append("  issues:")
         for issue in payload["issues"]:

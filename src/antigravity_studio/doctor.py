@@ -229,7 +229,7 @@ def run_doctor() -> dict[str, Any]:
             "(any OS; Chromium works too)."
         )
     if not binaries["hyperframes"]:
-        warnings.append("HyperFrames CLI not found on PATH (animated FFmpeg renderer available with degraded_fallback=true).")
+        warnings.append("HyperFrames not installed: animated end cards use the built-in FFmpeg renderer (degraded_fallback=true).")
     for name in ("notebooklm", "stitch", "chrome-devtools"):
         if not mcp_configured.get(name):
             warnings.append(f"MCP '{name}' not enabled in ~/.gemini/config/mcp_config.json (config check only; run live MCP ping after restart).")
