@@ -53,17 +53,29 @@ _sleep = time.sleep
 # --------------------------------------------------------------------------- what is left
 
 
-def _storyboard_unlocked(root: Path) -> bool:
-    """Keyframes may start once the cast and the style bible are approved (graph, or the vault itself)."""
+def _storyboard_block_reason(root: Path) -> str:
+    """Empty when keyframes may start, else a plain reason naming which of cast / style bible is unapproved."""
     graph = stage_graph.load_graph(root)["nodes"]
     if graph["cast"]["state"] == "approved" and graph["bible"]["state"] == "approved":
-        return True
+        return ""
     if any(node["updated_at"] for node in graph.values()):
-        return False  # the project uses the stage graph and it has not opened this gate
-    asset_vault = vault.load_vault(root)
-    characters = asset_vault["characters"]
-    return bool(characters) and all(c.get("approved") for c in characters) and bool(
-        asset_vault["style_bible"].get("approved"))
+        cast_ok = graph["cast"]["state"] == "approved"
+        bible_ok = graph["bible"]["state"] == "approved"
+    else:
+        asset_vault = vault.load_vault(root)
+        characters = asset_vault["characters"]
+        cast_ok = bool(characters) and all(c.get("approved") for c in characters)
+        bible_ok = bool(asset_vault["style_bible"].get("approved"))
+    if cast_ok and bible_ok:
+        return ""
+    if not cast_ok and not bible_ok:
+        return "the cast and the style bible are not approved yet"
+    return "the cast is not approved yet" if not cast_ok else "the style bible is not approved yet"
+
+
+def _storyboard_unlocked(root: Path) -> bool:
+    """Keyframes may start once the cast and the style bible are approved (graph, or the vault itself)."""
+    return _storyboard_block_reason(root) == ""
 
 
 def _shot_status(root: Path, shot: dict[str, Any]) -> tuple[str, str]:
@@ -88,13 +100,14 @@ def _plan(root: Path, unlocked: bool) -> dict[str, Any]:
     keyframes: list[str] = []
     videos: list[str] = []
     human: list[dict[str, str]] = []
+    block_reason = "" if unlocked else _storyboard_block_reason(root)
     for shot in shot_list(load_manifest(root)):
         sid = str(shot["id"])
         bucket, reason = _shot_status(root, shot)
         if bucket == "keyframe" and unlocked:
             keyframes.append(sid)
         elif bucket == "keyframe":
-            human.append({"shot_id": sid, "why": "the cast and the style bible are not approved yet"})
+            human.append({"shot_id": sid, "why": block_reason or "the cast and the style bible are not approved yet"})
         elif bucket == "video":
             videos.append(sid)
         elif bucket == "human":

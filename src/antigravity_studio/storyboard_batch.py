@@ -69,6 +69,13 @@ def batch_keyframes(
     items: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     for shot in shot_list(manifest, shot_ids):
+        if shot_ids is None and keyframe_of(shot).get("status") == "approved":
+            sid = str(shot["id"])
+            skipped.append({
+                "shot_id": sid,
+                "reason": f"Shot {sid} already has an approved keyframe (pass --shot-ids {sid} to replace it).",
+            })
+            continue
         shot_items, why = _shot_items(root, manifest, shot, model, chain, candidates)
         if why:
             skipped.append({"shot_id": str(shot["id"]), "reason": why})
@@ -112,11 +119,18 @@ def _finish_job(root: Path, job: dict[str, Any], outcome: dict[str, Any]) -> lis
         if item.get("purpose") == PURPOSE and str(item["out"]) in outcome["written"]:
             by_shot.setdefault(str(item["shot_id"]), []).append(str(item["out"]))
     results = [_best_for_shot(root, manifest, sid, rels, unit) for sid, rels in sorted(by_shot.items())]
+    cancelled = outcome.get("state") == "JOB_STATE_CANCELLED"
     for sid in sorted({str(i["shot_id"]) for i in job.get("items") or [] if i.get("purpose") == PURPOSE} - set(by_shot)):
-        update_shot_state(root, sid, keyframe_status="batch_failed")
-        results.append({"ok": False, "shot_id": sid, "status": "batch_failed",
-                        "message": "No picture came back for this shot.",
-                        "action": "Run storyboard generate for it, or batch it again."})
+        if cancelled:
+            update_shot_state(root, sid, keyframe_status="cancelled")
+            results.append({"ok": True, "shot_id": sid, "status": "cancelled",
+                            "message": "Batch was cancelled; reserved budget was released.",
+                            "action": "Run storyboard generate or storyboard batch again when ready."})
+        else:
+            update_shot_state(root, sid, keyframe_status="batch_failed")
+            results.append({"ok": False, "shot_id": sid, "status": "batch_failed",
+                            "message": "No picture came back for this shot.",
+                            "action": "Run storyboard generate for it, or batch it again."})
     return results
 
 
@@ -141,11 +155,17 @@ def collect_keyframes(project_dir: Path | str, batch: str | None = None, wait_mi
         if outcome["done"] and not outcome.get("already_collected"):
             shots.extend(_finish_job(root, jobs[name], outcome))
     waiting = [n for n, o in outcomes.items() if not o["done"]]
-    return {"ok": all(o["ok"] for o in outcomes.values()) and all(s["ok"] for s in shots),
+    cancelled_only = bool(outcomes) and all(o.get("state") == "JOB_STATE_CANCELLED" for o in outcomes.values())
+    job_ok = all(o["ok"] or o.get("state") == "JOB_STATE_CANCELLED" for o in outcomes.values())
+    next_step = (
+        "Run agstudio storyboard collect again in a few minutes." if waiting
+        else "Batch cancelled and reserved budget released. Run storyboard generate or storyboard batch when ready."
+        if cancelled_only
+        else "Run agstudio keyframes, then agstudio storyboard approve."
+    )
+    return {"ok": job_ok and all(s["ok"] for s in shots),
             "jobs": [{k: o.get(k) for k in ("name", "state", "done", "failed")} for o in outcomes.values()],
-            "shots": shots, "waiting": waiting,
-            "next_step": ("Run agstudio storyboard collect again in a few minutes." if waiting
-                          else "Run agstudio keyframes, then agstudio storyboard approve.")}
+            "shots": shots, "waiting": waiting, "next_step": next_step}
 
 
 def cancel_batch(project_dir: Path | str, batch: str) -> dict[str, Any]:

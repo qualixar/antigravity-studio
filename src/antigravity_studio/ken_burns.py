@@ -122,6 +122,15 @@ def render_ken_burns(project_dir: Path, beat_id: str | None = None, fps: int = 3
     with project_lock(project_dir):
         manifest = vault.load_manifest(project_dir)
         beats = sorted(manifest.get("beats", []), key=lambda b: int(b["order"]))
+        if manifest.get("kind") == "movie" and not beats:
+            return {
+                "ok": True,
+                "rendered": [],
+                "skipped": [],
+                "fps": fps,
+                "next_step": ("Ken Burns renders faceless projects (beats); this is a movie project. "
+                              "Animate shots with `agstudio flow generate` or `agstudio shot generate`."),
+            }
         if beat_id is not None:
             beats = [b for b in beats if b["id"] == beat_id]
             if not beats:

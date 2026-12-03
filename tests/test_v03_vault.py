@@ -48,8 +48,14 @@ class FakeBackend:
         return [] if vec is None else [FaceEmbedding((0.0, 0.0, self.size, self.size), self.score, vec)]
 
 
+@pytest.fixture(autouse=True)
+def _own_data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Never read the real face models in the user's data folder (these tests failed on a Mac that had them)."""
+    monkeypatch.setenv("AGSTUDIO_DATA_DIR", str(tmp_path / "agstudio-data"))
+
+
 def _patch_identity(monkeypatch: pytest.MonkeyPatch, backend: FakeBackend) -> None:
-    monkeypatch.setattr(identity, "FaceIdentity", lambda: FaceIdentity(backend=backend))
+    monkeypatch.setattr(identity, "FaceIdentity", lambda *_paths: FaceIdentity(backend=backend))
 
 
 def _sized_plates(tmp_path: Path) -> dict[str, str]:

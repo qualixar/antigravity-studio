@@ -361,12 +361,53 @@ def test_cancel_then_collect_releases_the_money(world):
     out = storyboard_batch.cancel_batch(root, "batches/b1")
     assert out["state"] == "cancel_requested" and fake.posts[-1]["path"].endswith("batches/b1:cancel")
     result = storyboard_batch.collect_keyframes(root)
+    assert result["ok"] is True
     assert result["jobs"][0]["state"] == "JOB_STATE_CANCELLED" and _spent(root) == 0
+    assert result["shots"][0]["status"] == "cancelled"
+    assert "released" in result["next_step"].lower()
     assert batch_media.cancel(root, "batches/b1")["already_finished"] is True
     for bad in (lambda: batch_media.cancel(root, "batches/zz"), lambda: batch_media.collect(root, "batches/zz")):
         with pytest.raises(StudioError) as exc:
             bad()
         assert exc.value.failure.code == "unknown_batch"
+
+
+def test_batch_skips_already_approved_shots_when_shot_ids_omitted(world):
+    root, _fake = world
+    from antigravity_studio import vault
+
+    (root / "keyframes").mkdir()
+    (root / "keyframes" / "s01_ok.png").write_bytes(png_bytes())
+    vault.record_keyframe(root, "s01", "start", "keyframes/s01_ok.png", "approved")
+    result = storyboard_batch.batch_keyframes(root, candidates=1)
+    assert result["shots"] == ["s02"]
+    assert any(s["shot_id"] == "s01" and "already has an approved keyframe" in s["reason"] for s in result["skipped"])
+    assert result["usd"] == UNIT and _spent(root) == UNIT
+    done = storyboard_batch.collect_keyframes(root)
+    assert done["ok"] and [s["shot_id"] for s in done["shots"]] == ["s02"]
+    assert _manifest(root)["shots"][0]["keyframe"]["status"] == "approved"
+
+
+def test_031_ux_fixes_bible_ken_burns_and_continue_reason(tmp_path: Path):
+    from antigravity_studio import ken_burns, movie, nightly, stage_graph, studio_tools, vault
+
+    proj = tmp_path / "blank_movie"
+    movie.write_movie_project(proj, template="blank")
+    bible = studio_tools.studio_bible_create(project_dir=str(proj), text="Natural look")
+    assert bible["next_step"] == "Add plate images."
+    kb = ken_burns.render_ken_burns(proj)
+    assert kb["ok"] and kb["rendered"] == [] and "movie project" in kb["next_step"]
+    # cast approved, style_bible unapproved -> reason names only style bible
+    img = tmp_path / "p.png"
+    img.write_bytes(png_bytes())
+    studio_tools.studio_cast_create(
+        project_dir=str(proj), cid="hero", name="Hero", identity_block="Adult",
+        front=str(img), three_quarter=str(img), profile=str(img),
+    )
+    studio_tools.studio_cast_approve(project_dir=str(proj), cid="hero", human_confirmed=True)
+    stage_graph.set_state(proj, "cast", "approved")
+    assert vault.load_vault(proj)["characters"][0]["approved"] is True
+    assert nightly._storyboard_block_reason(proj) == "the style bible is not approved yet"
 
 
 @pytest.mark.parametrize("mode", ["file", "wrapped"])

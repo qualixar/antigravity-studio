@@ -133,14 +133,14 @@ def studio_flow_download(*, project_dir: str, shot_id: str, quality: str = "720p
     root = Path(project_dir).expanduser()
     selectors = load_selectors()
     FlowAdapter(None, selectors).require_captured()  # type: ignore[arg-type]
-    _shot_prompt(root, shot_id)  # the shot must exist before anything is written (no path tricks in shot_id)
+    prompt, _shot = _shot_prompt(root, shot_id)  # the shot must exist first (no path tricks in shot_id)
     name = f"{shot_id}_flow_{quality}.mp4"
     dest = safe_resolve_inside(root, f"{INCOMING_REL}/{name}")
     browser, _info = _attach(root)
     flow = FlowAdapter(browser, selectors)
     flow.wait_for_result(int(shot_state(root, shot_id).get("flow_result_baseline") or 0), timeout=RESULT_WAIT_SEC)
     incoming = root / INCOMING_REL
-    flow.download_original(dest, quality)
+    flow.download_original(dest, quality, prompt=prompt)
     intake = downloads.watch_downloads(root, downloads_dir=str(incoming), since_hours=1.0, settle_sec=0.0)
     entry = next((e for e in intake.get("ingested", []) if Path(e["source"]).name == name), None)
     if entry is None:

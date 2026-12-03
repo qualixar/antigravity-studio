@@ -222,8 +222,8 @@ def _complete_if_all_approved(project_dir: Path) -> str:
     chars = vault.load_vault(project_dir)["characters"]
     if chars and all(c.get("approved") for c in chars):
         with contextlib.suppress(FileNotFoundError, ValueError):
-            stage_graph.complete(project_dir, "cast")
-            return "cast stage complete"
+            res = stage_graph.complete(project_dir, "cast")
+            return "cast stage approved" if res["state"] == "approved" else "cast stage waiting for stage approve"
     return "cast stage unchanged"
 
 
@@ -319,7 +319,11 @@ def studio_bible_create(
     saved = vault.set_style_bible(root, {"text": text, "palette": colors, "lens": lens, "lighting": lighting,
                                          "plates": rels, "approved": False})
     _touch(root, "bible")
-    return {"ok": True, "style_bible": saved, "next_step": "Look at the plates, then run asset approve with kind bible."}
+    return {
+        "ok": True,
+        "style_bible": saved,
+        "next_step": "Look at the plates, then run asset approve with kind bible." if rels else "Add plate images.",
+    }
 
 
 @studio_tool("studio_asset_approve", ("asset", "approve"))
