@@ -191,7 +191,7 @@ def _make_final(project_dir: Path, *, luma_match: bool, jl_cuts: bool) -> dict[s
         if sha256_file(safe_resolve_inside(project_dir, rel)) != record["sha256"]:
             raise _fix("cut_changed", "The final cut changed while it was being recorded.", "Run the final cut again.")
     return {"ok": True, "kind": "final", "version": version, "path": rel, "sha256": record["sha256"],
-            "metrics": result.get("metrics"), "gates": gates["gates"],
+            "metrics": result.get("metrics"), "gates": gates["gates"], "warnings": result.get("warnings", []),
             "next_step": "Run `agstudio export-desktop` to package the master." if manifest.get("kind") != "faceless"
             else "Review the final cut, then export."}
 

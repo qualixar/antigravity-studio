@@ -1,6 +1,7 @@
 """E16: re-frame a finished video for YouTube (16:9), Shorts (9:16) or Instagram (4:5) with FFmpeg.
 
-The picture is scaled to fit and padded (black bars, or a blurred copy of the picture behind it). The audio
+The picture is scaled to fit and padded. When the source shape differs from the preset by more than 10 percent
+a blurred copy of the picture fills the bars (the default; ``--no-blur-pad`` keeps plain black bars). The audio
 is never re-normalised: if the input already has AAC at 48 kHz it is copied bit for bit, otherwise it is
 encoded to AAC at 48 kHz without any loudness change. A receipt with the input and output SHA-256 is
 written beside the output.
@@ -20,6 +21,7 @@ from antigravity_studio.hashing import (
     utc_now_iso,
     write_json_atomic,
 )
+from antigravity_studio.media import probe_media
 from antigravity_studio.project_view import fix_input, project_path
 from antigravity_studio.tool_registry import studio_tool
 from antigravity_studio.toolpaths import ffmpeg_exe
@@ -29,6 +31,7 @@ PRESETS: dict[str, tuple[int, int]] = {
     "shorts_9x16": (1080, 1920),
     "instagram_4x5": (1080, 1350),
 }
+ASPECT_BLUR_THRESHOLD = 0.10  # blur-pad when the source aspect differs from the preset's by more than this
 ENCODE_TIMEOUT_SEC = 1800
 PROBE_TIMEOUT_SEC = 30
 AUDIO_RATE = 48000
@@ -48,6 +51,15 @@ def video_filter(width: int, height: int, blur_pad: bool) -> tuple[str, str]:
     graph = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
              f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p")
     return "-vf", graph
+
+
+def needs_blur_pad(source_size: tuple[int, int] | None, preset_size: tuple[int, int]) -> bool:
+    """True when the source shape differs from the preset by more than 10 percent (bars would be thick)."""
+    if not source_size or min(source_size) <= 0:
+        return True  # unknown shape: assume bars and fill them
+    source_ratio = source_size[0] / source_size[1]
+    preset_ratio = preset_size[0] / preset_size[1]
+    return abs(source_ratio - preset_ratio) / preset_ratio > ASPECT_BLUR_THRESHOLD
 
 
 def _run(args: list[str], timeout: int) -> subprocess.CompletedProcess[str]:
@@ -93,9 +105,12 @@ def _encode_failure(stderr: str) -> StudioError:
 
 @studio_tool("studio_export_preset", ("export", "preset"))
 def studio_export_preset(
-    *, project_dir: str, input: str, preset: str, out: str | None = None, blur_pad: bool = False,
+    *, project_dir: str, input: str, preset: str, out: str | None = None, blur_pad: bool = True,
 ) -> dict[str, Any]:
-    """Re-frame a video to youtube_16x9, shorts_9x16 or instagram_4x5 (H.264 High, AAC 48 kHz, no loudness change)."""
+    """Re-frame a video to youtube_16x9, shorts_9x16 or instagram_4x5 (H.264 High, AAC 48 kHz, no loudness change).
+
+    A blurred copy of the picture fills the bars when the source shape differs from the preset by more than 10
+    percent; pass blur_pad false for plain black bars."""
     root = project_path(project_dir)
     if preset not in PRESETS:
         raise fix_input("unknown_preset", f"There is no export preset '{preset}'.",
@@ -112,6 +127,9 @@ def studio_export_preset(
     width, height = PRESETS[preset]
     dest = safe_resolve_inside(root, out or f"exports/{source.stem}_{preset}.mp4")
     dest.parent.mkdir(parents=True, exist_ok=True)
+    info = probe_media(source)
+    size = (int(info["width"]), int(info["height"])) if info.get("ok") and info.get("width") and info.get("height") else None
+    blur_pad = bool(blur_pad) and needs_blur_pad(size, (width, height))
     flag, graph = video_filter(width, height, blur_pad)
     args = [ffmpeg, "-y", "-hide_banner", "-i", str(source), flag, graph,
             "-c:v", "libx264", "-profile:v", "high", "-crf", "18", "-preset", "medium",
@@ -126,4 +144,4 @@ def studio_export_preset(
     receipt_path = dest.with_suffix(".receipt.json")
     write_json_atomic(receipt_path, receipt)
     return {"ok": True, "path": str(dest), "receipt_path": str(receipt_path), "sha256": receipt["output_sha256"],
-            "preset": preset, "width": width, "height": height, "audio": receipt["audio"]}
+            "preset": preset, "width": width, "height": height, "audio": receipt["audio"], "blur_pad": blur_pad}

@@ -137,6 +137,18 @@ def safe_resolve_inside(root: Path, rel_path: str) -> Path:
     return candidate
 
 
+def project_relative(root: Path, path: Path | str) -> str:
+    """Project-relative POSIX path for an absolute ``path`` that resolves inside ``root``; ValueError otherwise.
+
+    Symlinks are followed first, so a link inside the project that points outside it is refused.
+    """
+    root_resolved = Path(root).resolve()
+    resolved = Path(path).expanduser().resolve()
+    if resolved == root_resolved or root_resolved not in resolved.parents:
+        raise ValueError(f"Path is outside the project folder: {path}")
+    return resolved.relative_to(root_resolved).as_posix()
+
+
 @contextlib.contextmanager
 def project_lock(project_dir: Path) -> Iterator[None]:
     """Acquire a re-entrant exclusive per-project advisory lock (POSIX flock + Windows msvcrt)."""

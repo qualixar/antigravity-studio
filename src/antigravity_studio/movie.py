@@ -39,7 +39,7 @@ from antigravity_studio.movie_manifest import (
 )
 from antigravity_studio.movie_template import TEMPLATES, build_rudra_template
 from antigravity_studio.state import artifact_valid_on_disk, load_state
-from antigravity_studio.vault import image_verified
+from antigravity_studio.vault import CHARACTER_VIEWS, image_verified, load_vault
 
 SCAFFOLD_DIRS = ("cast", "shots", "audio", "dialogue", "sfx", "captions", "receipts", "verification", "exports", "seo")
 GENERATIVE_TOOLS = frozenset({"google_flow", "project_genie"})
@@ -91,7 +91,8 @@ def render_prompts_markdown(manifest: dict[str, Any]) -> str:
         ]
     stems = manifest["audio"]["music_stems"]
     if stems:
-        out += ["", "## Music (Flow Music)"]
+        out += ["", "## Music (Flow Music)", "",
+                "Optional: until a stem exists, the final cut goes ahead without music and says which stems are missing."]
         out += [f"- `{s['path']}`: {s.get('prompt', s['license'])}" for s in stems]
     sfx = [(s["id"], c) for s in manifest["shots"] for c in s["sfx_cues"]]
     if sfx:
@@ -148,8 +149,8 @@ def movie_status(project_dir: Path) -> dict[str, Any]:
     state = load_state(project_dir)
     missing_refs = [
         ref
-        for m in manifest.get("cast_vault", [])
-        for ref in m["reference_images"]
+        for member in _cast_members(project_dir, manifest)
+        for ref in member["refs"]
         if not image_verified(project_dir, state, ref)[0]
     ]
     shots = {
@@ -162,7 +163,8 @@ def movie_status(project_dir: Path) -> dict[str, Any]:
         first = next(sid for sid, ok in shots.items() if not ok)
         nxt = f"Generate {first} (see PROMPTS.md), then `agstudio ingest` or `agstudio receipt` it."
     elif missing_stems:
-        nxt = f"Add Flow Music stems: {missing_stems}"
+        nxt = (f"Add Flow Music stems {missing_stems} (see PROMPTS.md), or continue: `agstudio cut final` "
+               "goes ahead without music and lists them.")
     else:
         nxt = "Run `agstudio movie cast-check`, then `agstudio movie mix`."
     return {
@@ -189,6 +191,71 @@ def _grid(tiles: list[tuple[str, Path]], out_path: Path, cols: int = 6) -> None:
         draw.text((c * tw + 8, r * (th + header) + 8), label.encode("ascii", "replace").decode(), fill="#EDE7DC")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path, quality=88)
+
+
+def _cast_members(project_dir: Path, manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every character Gate 2 must check: legacy ``cast_vault`` plus ``asset_vault.characters`` (v0.3).
+
+    A legacy entry keeps all of its ``reference_images``; a vault-created character is checked against its
+    front / three-quarter / profile views and must be approved.
+    """
+    legacy = {m["id"]: m for m in manifest.get("cast_vault", [])}
+    members: list[dict[str, Any]] = []
+    for char in load_vault(project_dir)["characters"]:
+        cid = char["id"]
+        if cid in legacy:
+            members.append({"id": cid, "refs": list(legacy[cid]["reference_images"]), "approved": True})
+        else:
+            refs = [char["views"][v] for v in CHARACTER_VIEWS if char.get("views", {}).get(v)]
+            members.append({"id": cid, "refs": refs, "approved": bool(char.get("approved"))})
+    known = {m["id"] for m in members}
+    members += [{"id": cid, "refs": list(m["reference_images"]), "approved": True}
+                for cid, m in legacy.items() if cid not in known]
+    return members
+
+
+def _check_character(
+    project_dir: Path, state: dict[str, Any], member: dict[str, Any], manifest: dict[str, Any],
+    frames: dict[str, Path], shot_tool: dict[str, str], out_dir: Path, issues: list[str],
+) -> dict[str, Any] | None:
+    """Verify one character's references and score their shots. Returns its report block, or None without refs."""
+    cid = member["id"]
+    appearances = [s["id"] for s in manifest["shots"]
+                   if cid in (*s.get("characters", []), *s.get("cast_refs", []))]
+    if not member["approved"]:
+        if appearances:
+            issues.append(f"{cid}: character is not approved yet but appears in {', '.join(appearances)}; "
+                          f"run cast approve for {cid} first")
+        return None
+    refs: list[Path] = []
+    ref_hashes: dict[str, str] = {}
+    for rel in member["refs"]:
+        path = safe_resolve_inside(project_dir, rel)
+        ref_ok, why = image_verified(project_dir, state, rel)
+        if not ref_ok:
+            issues.append(f"{cid}: reference image {why} ({rel})")
+            continue
+        if _image_luma_stddev(path) < 4.0:
+            issues.append(f"{cid}: reference image is blank/solid ({rel})")
+            continue
+        refs.append(path)
+        ref_hashes[rel] = sha256_file(path)
+    if not refs:
+        return None
+    ref_rgb = _image_mean_rgb(refs[0])
+    scores: dict[str, float] = {}
+    for sid in appearances:
+        if sid not in frames:
+            continue
+        score = round(1.0 - _color_distance(ref_rgb, _image_mean_rgb(frames[sid])), 4)
+        scores[sid] = score
+        if shot_tool[sid] in GENERATIVE_TOOLS and score < COHERENCE_FLOOR:
+            issues.append(f"{cid} drift in {sid}: palette coherence {score} < {COHERENCE_FLOOR}")
+    tiles = [(f"REF {cid}", p) for p in refs] + [(f"{sid}", frames[sid]) for sid in appearances if sid in frames]
+    strip = out_dir / f"{cid}_strip.jpg"
+    _grid(tiles, strip)
+    return {"appearances": appearances, "ref_palette_coherence": scores, "reference_sha256": ref_hashes,
+            "strip_path": str(strip.relative_to(project_dir))}
 
 
 def run_movie_cast_check(project_dir: Path) -> dict[str, Any]:
@@ -234,48 +301,18 @@ def run_movie_cast_check(project_dir: Path) -> dict[str, Any]:
             issues.append(f"{sid}: abrupt intra-shot discontinuity (hist_sim {sim} < 0.35)")
         frames[sid] = grabbed[1]
 
+    members = _cast_members(project_dir, manifest)
     characters: dict[str, Any] = {}
-    for member in manifest.get("cast_vault", []):
-        cid = member["id"]
-        refs: list[Path] = []
-        ref_hashes: dict[str, str] = {}
-        for rel in member["reference_images"]:
-            path = safe_resolve_inside(project_dir, rel)
-            ref_ok, why = image_verified(project_dir, state, rel)
-            if not ref_ok:
-                issues.append(f"{cid}: reference image {why} ({rel})")
-                continue
-            if _image_luma_stddev(path) < 4.0:
-                issues.append(f"{cid}: reference image is blank/solid ({rel})")
-                continue
-            refs.append(path)
-            ref_hashes[rel] = sha256_file(path)
-        appearances = [s["id"] for s in manifest["shots"] if cid in s["cast_refs"]]
-        scores: dict[str, float] = {}
-        if refs:
-            ref_rgb = _image_mean_rgb(refs[0])
-            for sid in appearances:
-                if sid not in frames:
-                    continue
-                score = round(1.0 - _color_distance(ref_rgb, _image_mean_rgb(frames[sid])), 4)
-                scores[sid] = score
-                if shot_tool[sid] in GENERATIVE_TOOLS and score < COHERENCE_FLOOR:
-                    issues.append(f"{cid} drift in {sid}: palette coherence {score} < {COHERENCE_FLOOR}")
-            tiles = [(f"REF {cid}", p) for p in refs] + [(f"{sid}", frames[sid]) for sid in appearances if sid in frames]
-            strip = out_dir / f"{cid}_strip.jpg"
-            _grid(tiles, strip)
-            characters[cid] = {
-                "appearances": appearances,
-                "ref_palette_coherence": scores,
-                "reference_sha256": ref_hashes,
-                "strip_path": str(strip.relative_to(project_dir)),
-            }
+    for member in members:
+        block = _check_character(project_dir, state, member, manifest, frames, shot_tool, out_dir, issues)
+        if block is not None:
+            characters[member["id"]] = block
 
     passed = not issues
     report = {
         **gate,
         "passed": passed,
-        "summary": f"{len(characters)}/{len(manifest.get('cast_vault', []))} character strips, "
+        "summary": f"{len(characters)}/{len(members)} character strips, "
         f"{len(frames)}/{len(manifest['shots'])} shots verified, {len(issues)} issue(s).",
         "metrics": {"characters": characters, "shots_verified": sorted(frames)},
         "issues": issues,

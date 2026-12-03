@@ -126,6 +126,30 @@ def _normalize_shots(
     return concat_lines, upstream, None, luma_report
 
 
+def _receipted_paths(state: dict[str, Any]) -> set[str]:
+    """Project-relative paths that ever got a SHA-256 receipt."""
+    return {Path(str(r["file_path"])).as_posix() for r in state.get("receipts", {}).values()
+            if isinstance(r, dict) and r.get("file_path")}
+
+
+def _loudness_findings(loud: dict[str, Any], target: float, max_tp: float) -> tuple[list[str], list[str]]:
+    """Split loudness verification into hard issues and warnings (peak-bound quiet mixes only warn)."""
+    issues: list[str] = []
+    warnings: list[str] = []
+    gap = float(loud["integrated_lufs"]) - target
+    peak = float(loud["true_peak_dbtp"])
+    if gap < -1.0 and peak >= max_tp - 1.5:  # quiet bed with loud peaks: the ceiling stops it getting louder
+        warnings.append(
+            f"Loudness is {loud['integrated_lufs']} LUFS, below the {target} LUFS target, because short loud peaks "
+            "reach the true-peak ceiling. Raise the quiet parts (native_audio_gain_db) if you want it louder."
+        )
+    elif abs(gap) > 1.0:
+        issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {target} +/- 1.")
+    if peak > max_tp + 0.5:
+        issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above {max_tp}.")
+    return issues, warnings
+
+
 def movie_mix(
     project_dir: Path,
     *,
@@ -184,15 +208,23 @@ def movie_mix(
                 extra_inputs.append(("sfx", path, float(cue.get("gain_db", -6.0)), delay, False))
             else:
                 missing.append(cue["path"])
+    recorded = _receipted_paths(load_state(project_dir))
+    skipped_stems: list[str] = []
+    lost_stems: list[str] = []
     for stem in manifest["audio"]["music_stems"]:
         path = safe_resolve_inside(project_dir, stem["path"])
         if path.is_file():
             extra_inputs.append(("mus", path, float(stem.get("gain_db", -6.0)), None, True))
+        elif Path(stem["path"]).as_posix() in recorded:
+            lost_stems.append(stem["path"])  # it existed once: lost or deleted, never silently skipped
         else:
-            missing.append(stem["path"])
-    if missing:
-        return {"ok": False, "error": "Referenced audio files are missing (add them or remove the entries).",
-                "missing": missing}
+            skipped_stems.append(stem["path"])  # a placeholder nobody has generated yet (the movie template)
+    if missing or lost_stems:
+        error = "Referenced audio files are missing (add them or remove the entries)."
+        if lost_stems:
+            error = (f"Music stem(s) {', '.join(lost_stems)} have a SHA-256 receipt but the file is gone. Restore the "
+                     "file from your backup, then run the final cut again.")
+        return {"ok": False, "error": error, "missing": [*missing, *lost_stems]}
 
     work = project_dir / "exports" / "_movie"
     with project_lock(project_dir):
@@ -277,10 +309,17 @@ def movie_mix(
             issues.append(f"Master is {probe.get('duration_sec')}s; expected {total}s (shots + {tail}s tail).")
         if manifest["resolution"] != f"{probe.get('width')}x{probe.get('height')}":
             issues.append(f"Master is {probe.get('width')}x{probe.get('height')}, manifest says {manifest['resolution']}.")
-        if abs(float(loud["integrated_lufs"]) - lufs) > 1.0:
-            issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {lufs} +/- 1.")
-        if float(loud["true_peak_dbtp"]) > max_tp + 0.5:
-            issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above {max_tp}.")
+        silent = bool(norm.get("silent"))
+        lufs_used = float(norm.get("target_lufs_used", lufs))
+        warnings = list(norm.get("warnings", []))
+        if skipped_stems:
+            warnings.append(
+                f"Music stem(s) not found, so the cut has no music from them: {', '.join(skipped_stems)}. Generate "
+                "them in Flow Music (see PROMPTS.md), save them there, and run the final cut again to add music.")
+        if not silent:
+            loud_issues, loud_warnings = _loudness_findings(loud, lufs_used, max_tp)
+            issues += loud_issues
+            warnings += loud_warnings
         speech_window = sum(float(s["duration_sec"]) for s, _ in timeline)
         if any(s.get("keep_native_audio", True) for s, _ in timeline) and mean_volume_db(
             out_path, duration=speech_window
@@ -301,11 +340,13 @@ def movie_mix(
             "fps": probe.get("fps"),
             "integrated_lufs": loud["integrated_lufs"],
             "true_peak_dbtp": loud["true_peak_dbtp"],
-            "target_lufs": lufs,
+            "target_lufs": lufs_used,
+            "silent_mix": silent,
             "dialogue_files": len(buses["dlg"]) - 1,
             "sfx_files": len(buses["sfx"]),
             "music_stems": len(buses["mus"]),
             "music_ducked": bool(buses["mus"]),
+            "music_stems_skipped": skipped_stems,
             "unassigned_sfx": unassigned_sfx,
             "luma_match": luma_report if luma_match else None,
             "jl_cuts": jl_report,
@@ -326,6 +367,7 @@ def movie_mix(
         "master_path": str(out_path.resolve()),
         "captions": captions,
         "metrics": metrics,
+        "warnings": warnings,
         "receipt": receipt,
         "gate7": {"passed": gate7["passed"], "summary": gate7["summary"], "issues": gate7["issues"]},
         "next_step": "Run `agstudio export-desktop` to package the master, captions, thumbnail and SEO sheet."

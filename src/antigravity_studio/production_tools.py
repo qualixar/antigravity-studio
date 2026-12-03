@@ -7,6 +7,7 @@ from typing import Any
 
 from antigravity_studio import identity_gate, shots, storyboard
 from antigravity_studio.frames import sample_frames
+from antigravity_studio.hashing import project_relative
 from antigravity_studio.production_common import (
     fix_input,
     keyframe_of,
@@ -21,6 +22,22 @@ IDENTITY_CHECK_FRAMES = 8
 
 def _root(project_dir: str) -> Path:
     return Path(project_dir).expanduser()
+
+
+def _inside_project(root: Path, path: str) -> str:
+    """An absolute path that resolves inside the project becomes project-relative; anything else is untouched.
+
+    Relative paths go on to the strict check in the engine (no absolute paths, no ``..``). An absolute path
+    outside the project, or a link that leads outside it, is refused here with what to do next.
+    """
+    if not Path(path).expanduser().is_absolute():
+        return path
+    try:
+        return project_relative(root, path)
+    except ValueError as exc:
+        raise fix_input("unsafe_path", "That file is outside the project folder.",
+                        "Copy it into the project (for example into shots/ or keyframes/), then give its path "
+                        "inside the project.", str(exc)) from exc
 
 
 # --------------------------------------------------------------------------- storyboard
@@ -61,7 +78,8 @@ def studio_storyboard_approve(
 @studio_tool("studio_keyframe_register", cli=("keyframe", "register"))
 def studio_keyframe_register(project_dir: str, shot_id: str, path: str) -> dict[str, Any]:
     """Record a keyframe image that came back from Flow or intake as this shot's candidate."""
-    return storyboard.register_keyframe(_root(project_dir), shot_id, path)
+    root = _root(project_dir)
+    return storyboard.register_keyframe(root, shot_id, _inside_project(root, path))
 
 
 # --------------------------------------------------------------------------- shots and takes
@@ -98,7 +116,8 @@ def studio_take_register(
     project_dir: str, shot_id: str, path: str, lane: str = "F", model: str = "",
 ) -> dict[str, Any]:
     """Run the take checks on a clip that came back from Flow or intake and record it."""
-    return shots.register_take(_root(project_dir), shot_id, path, lane, model)
+    root = _root(project_dir)
+    return shots.register_take(root, shot_id, _inside_project(root, path), lane, model)
 
 
 @studio_tool("studio_extract_last_frame", cli=("bridge",))

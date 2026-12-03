@@ -6,12 +6,13 @@ import json
 import subprocess
 
 import pytest
+from PIL import Image
 
 from antigravity_studio import export_presets
 from antigravity_studio.errors import ErrorClass, StudioError
 from antigravity_studio.export_presets import PRESETS, studio_export_preset
 from antigravity_studio.hashing import sha256_file
-from antigravity_studio.media import probe_media
+from antigravity_studio.media import extract_keyframe, probe_media
 from antigravity_studio.toolpaths import ffmpeg_exe
 
 pytestmark = pytest.mark.skipif(ffmpeg_exe() is None, reason="ffmpeg not available")
@@ -99,3 +100,49 @@ def test_no_ffmpeg_failed_encode_and_timeout(tmp_path, monkeypatch):
 
     monkeypatch.setattr(export_presets, "ffmpeg_exe", lambda: None)
     assert _fail(project_dir=p, input="in.mp4", preset="youtube_16x9").code == "no_ffmpeg"
+
+
+def _top_left_luma(video, tmp_path):
+    """Luma of a pixel in the top band of the output, where letterbox bars (or their blurred fill) sit."""
+    frame = tmp_path / "frame.jpg"
+    assert extract_keyframe(video, 0.5, frame)
+    with Image.open(frame) as img:
+        return img.convert("L").getpixel((img.width // 2, 40))
+
+
+def test_blur_pad_is_the_default_when_the_aspect_differs_a_lot(tmp_path):
+    _make(tmp_path / "wide.mp4")  # 16:9 source into a 9:16 preset
+    out = studio_export_preset(project_dir=str(tmp_path), input="wide.mp4", preset="shorts_9x16")
+    receipt = json.loads((tmp_path / "exports/wide_shorts_9x16.receipt.json").read_text(encoding="utf-8"))
+    assert out["blur_pad"] is True and receipt["blur_pad"] is True
+    assert _top_left_luma(tmp_path / "exports/wide_shorts_9x16.mp4", tmp_path) > 40  # blurred picture, not a black band
+
+
+def test_no_blur_pad_keeps_black_bars(tmp_path):
+    _make(tmp_path / "wide.mp4")
+    out = studio_export_preset(project_dir=str(tmp_path), input="wide.mp4", preset="shorts_9x16", blur_pad=False)
+    assert out["blur_pad"] is False
+    assert _top_left_luma(tmp_path / "exports/wide_shorts_9x16.mp4", tmp_path) < 30
+
+
+def test_matching_aspect_needs_no_blur_and_ten_percent_is_the_line(tmp_path):
+    _make(tmp_path / "same.mp4")
+    assert studio_export_preset(project_dir=str(tmp_path), input="same.mp4", preset="youtube_16x9")["blur_pad"] is False
+    _make(tmp_path / "near.mp4", size="320x190")  # 1.68 vs 1.78: within 10 percent
+    assert studio_export_preset(project_dir=str(tmp_path), input="near.mp4", preset="youtube_16x9")["blur_pad"] is False
+    _make(tmp_path / "far.mp4", size="320x240")  # 1.33 vs 1.78: more than 10 percent
+    assert studio_export_preset(project_dir=str(tmp_path), input="far.mp4", preset="youtube_16x9")["blur_pad"] is True
+
+
+def test_cli_exposes_blur_pad_on_by_default_and_no_blur_pad_to_opt_out():
+    import argparse
+
+    from antigravity_studio import tool_registry
+
+    parser = argparse.ArgumentParser()
+    tool_registry.add_cli_commands(parser.add_subparsers(dest="command"), set())
+    ns = parser.parse_args(["export", "preset", "--project-dir", "p", "--input", "i", "--preset", "shorts_9x16"])
+    assert ns.blur_pad is True
+    ns = parser.parse_args(["export", "preset", "--project-dir", "p", "--input", "i", "--preset", "shorts_9x16",
+                            "--no-blur-pad"])
+    assert ns.blur_pad is False
