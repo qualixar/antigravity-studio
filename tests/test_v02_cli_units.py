@@ -110,7 +110,8 @@ def test_cli_movie_commands_round_trip(tmp_path: Path, capsys) -> None:
     assert cli_main(["movie", "cast-check", str(proj), "--json"]) == 1  # no shots yet -> fail closed
     assert _json(capsys)["passed"] is False
     assert cli_main(["movie", "mix", str(proj), "--json"]) == 1
-    assert "missing" in json.dumps(_json(capsys)).lower()
+    mix_error = json.dumps(_json(capsys)).lower()  # fails closed: an unmade music placeholder is skipped, but
+    assert "missing" in mix_error or "receipt" in mix_error  # shots with no SHA-256 receipt still stop the mix
     assert cli_main(["movie", "validate", str(tmp_path / "nowhere"), "--json"]) == 1
     capsys.readouterr()
 

@@ -17,6 +17,9 @@ from jsonschema import Draft202012Validator
 
 from antigravity_studio import __version__
 from antigravity_studio.plugin_install import install_plugin, plugin_kit_dir, resolve_launcher
+from antigravity_studio.tool_registry import load_all
+
+LEGACY_TOOL_COUNT = 23  # hand-written v0.1-v0.2 tools; registry tools (v0.3+) are added on top
 
 REPO = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
@@ -35,18 +38,18 @@ def _frontmatter(path: Path) -> dict[str, str]:
 
 
 def test_versions_are_in_lockstep() -> None:
-    py = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]["version"]
-    plugin = json.loads((REPO / "plugin" / "plugin.json").read_text())["version"]
-    npm = json.loads((REPO / "npm" / "package.json").read_text())["version"]
-    mcp_args = json.loads((REPO / "plugin" / "mcp_config.json").read_text())["mcpServers"]["studio"]["args"]
-    server = json.loads((REPO / "server.json").read_text())["version"]
-    assert py == plugin == npm == server == __version__ == "0.2.3"
+    py = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    plugin = json.loads((REPO / "plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    npm = json.loads((REPO / "npm" / "package.json").read_text(encoding="utf-8"))["version"]
+    mcp_args = json.loads((REPO / "plugin" / "mcp_config.json").read_text(encoding="utf-8"))["mcpServers"]["studio"]["args"]
+    server = json.loads((REPO / "server.json").read_text(encoding="utf-8"))["version"]
+    assert py == plugin == npm == server == __version__ == "0.3.0"
     assert f"antigravity-studio=={py}" in mcp_args
 
 
 def test_plugin_matches_published_antigravity_schema_and_layout() -> None:
-    schema = json.loads((REPO / "tests" / "fixtures" / "antigravity-plugin.schema.json").read_text())
-    manifest = json.loads((REPO / "plugin" / "plugin.json").read_text())
+    schema = json.loads((REPO / "tests" / "fixtures" / "antigravity-plugin.schema.json").read_text(encoding="utf-8"))
+    manifest = json.loads((REPO / "plugin" / "plugin.json").read_text(encoding="utf-8"))
     errors = sorted(Draft202012Validator(schema).iter_errors(manifest), key=str)
     assert not errors, [e.message for e in errors]
     assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", manifest["name"])  # marketplace naming rule
@@ -62,7 +65,7 @@ def test_install_plugin_antigravity_writes_absolute_launcher_and_backs_up(tmp_pa
     res = install_plugin("antigravity", launcher="installed", plugins_dir=str(tmp_path))
     assert res["ok"], res
     dest = tmp_path / "antigravity-studio"
-    cfg = json.loads((dest / "mcp_config.json").read_text())["mcpServers"]["studio"]
+    cfg = json.loads((dest / "mcp_config.json").read_text(encoding="utf-8"))["mcpServers"]["studio"]
     assert Path(cfg["command"]).is_absolute() and cfg["args"][-1] == "mcp"
     assert (dest / "skills" / "antigravity-studio" / "SKILL.md").is_file()
     again = install_plugin("antigravity", launcher="installed", plugins_dir=str(tmp_path))
@@ -126,11 +129,11 @@ def _mcp_exchange(cmd: list[str], env: dict[str, str] | None = None) -> tuple[li
     return responses, stderr
 
 
-def test_mcp_stdio_is_pure_json_rpc_with_22_tools() -> None:
+def test_mcp_stdio_is_pure_json_rpc_with_all_tools() -> None:
     responses, stderr = _mcp_exchange([sys.executable, "-m", "antigravity_studio", "mcp"])
     assert all(r.get("jsonrpc") == "2.0" for r in responses)
     tools = {t["name"] for t in responses[1]["result"]["tools"]}
-    assert len(tools) == 22
+    assert len(tools) == LEGACY_TOOL_COUNT + len(load_all())
     assert {"studio_movie_mix", "studio_render_short_reel", "studio_verify_copyright", "studio_export_desktop",
             "studio_watch_downloads", "studio_movie_init", "studio_movie_cast_check"} <= tools
     assert stderr.strip() == "", stderr
@@ -145,7 +148,7 @@ def test_npm_launcher_doctor_and_silent_mcp() -> None:
     assert json.loads(doc.stdout)["version"] == __version__
     assert doc.stderr == ""
     responses, stderr = _mcp_exchange([NODE, launcher, "mcp"], env={**os.environ})
-    assert len(responses[1]["result"]["tools"]) == 22
+    assert len(responses[1]["result"]["tools"]) == LEGACY_TOOL_COUNT + len(load_all())
     assert stderr.strip() == "", stderr
 
 
@@ -162,17 +165,17 @@ def test_npm_launcher_explains_missing_python_on_stderr_only(tmp_path: Path) -> 
 def test_mcp_registry_metadata_is_valid_and_consistent() -> None:
     from jsonschema import validators
 
-    schema = json.loads((REPO / "tests" / "fixtures" / "mcp-registry-server.schema.json").read_text())
-    server = json.loads((REPO / "server.json").read_text())
+    schema = json.loads((REPO / "tests" / "fixtures" / "mcp-registry-server.schema.json").read_text(encoding="utf-8"))
+    server = json.loads((REPO / "server.json").read_text(encoding="utf-8"))
     errors = list(validators.validator_for(schema)(schema).iter_errors(server))
     assert not errors, [e.message for e in errors]
     assert len(server["description"]) <= 100
     assert {p["version"] for p in server["packages"]} == {__version__} == {server["version"]}
     name = server["name"]
-    assert f"mcp-name: {name} " in (REPO / "README.md").read_text()  # PyPI ownership proof
-    assert json.loads((REPO / "npm" / "package.json").read_text())["mcpName"] == name  # npm ownership proof
+    assert f"mcp-name: {name} " in (REPO / "README.md").read_text(encoding="utf-8")  # PyPI ownership proof
+    assert json.loads((REPO / "npm" / "package.json").read_text(encoding="utf-8"))["mcpName"] == name  # npm ownership proof
 
 
 def test_npm_readme_is_the_full_product_readme() -> None:
     """The npm page must show the same README as GitHub and PyPI (no thin launcher README)."""
-    assert (REPO / "npm" / "README.md").read_text() == (REPO / "README.md").read_text()
+    assert (REPO / "npm" / "README.md").read_text(encoding="utf-8") == (REPO / "README.md").read_text(encoding="utf-8")

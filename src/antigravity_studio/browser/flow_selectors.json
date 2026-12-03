@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.1.0",
+  "captured_on": "2026-12-03",
+  "flow_ui_version": "flow.google.com, Dec 2026 (one prompt bar, settings popover, Omni 1.2 Flash default)",
+  "flow_url": "https://flow.google.com/",
+  "note": "Captured read-only from the live Flow page by the lead in the account owner's own browser (3 Dec 2026), then used for one real 15 s Omni 1.2 Flash clip. A locator is {\"by\": \"role\"|\"text\"|\"label\", \"value\": \"<role or text>\", \"name\": \"<accessible name or null>\"}; {value} is filled in per call. Accessible names include icon-font words (for example 'videocam Video'), so a name matches exactly or, failing that, when exactly one element contains it.",
+  "selectors": {
+    "new_project": {
+      "by": "role",
+      "value": "button",
+      "name": "New project"
+    },
+    "prompt_box": {
+      "by": "role",
+      "value": "textbox",
+      "name": "What do you want to create?"
+    },
+    "generate_button": {
+      "by": "role",
+      "value": "button",
+      "name": "Start generation"
+    },
+    "settings_trigger": {
+      "by": "role",
+      "value": "button",
+      "name": "Settings trigger"
+    },
+    "mode_picker": null,
+    "mode_option": {
+      "by": "role",
+      "value": "radio",
+      "name": "{value}"
+    },
+    "reference_mode_picker": null,
+    "reference_mode_option": {
+      "by": "role",
+      "value": "radio",
+      "name": "{value}"
+    },
+    "model_picker": {
+      "by": "role",
+      "value": "button",
+      "name": "Select model family"
+    },
+    "model_option": {
+      "by": "role",
+      "value": "menuitem",
+      "name": "{value}"
+    },
+    "aspect_picker": null,
+    "aspect_option": {
+      "by": "role",
+      "value": "radio",
+      "name": "{value}"
+    },
+    "resolution_picker": null,
+    "resolution_option": {
+      "by": "role",
+      "value": "radio",
+      "name": "{value}"
+    },
+    "count_picker": null,
+    "count_option": {
+      "by": "role",
+      "value": "radio",
+      "name": "{value}"
+    },
+    "duration_picker": null,
+    "duration_option": null,
+    "duration_slider": {
+      "by": "role",
+      "value": "slider",
+      "name": "Length",
+      "min_seconds": 3,
+      "max_seconds": 15
+    },
+    "ingredient_button": {
+      "by": "role",
+      "value": "button",
+      "name": "Add ingredients to the prompt box"
+    },
+    "ingredient_search": {
+      "by": "role",
+      "value": "textbox",
+      "name": "Search assets"
+    },
+    "ingredient_option": {
+      "by": "role",
+      "value": "option",
+      "name": "{value}"
+    },
+    "ingredient_confirm": {
+      "by": "role",
+      "value": "button",
+      "name": "Add to prompt"
+    },
+    "ingredient_input": null,
+    "result_card": {
+      "by": "role",
+      "value": "button",
+      "name": "Reuse prompt"
+    },
+    "download_button": {
+      "by": "role",
+      "value": "button",
+      "name": "Download"
+    },
+    "download_720p": null,
+    "download_360p": null,
+    "download_4k_upscaled": {
+      "by": "text",
+      "value": "4K Upscaled",
+      "name": null
+    }
+  },
+  "in_progress_pattern": "\\b\\d{1,3}%"
+}

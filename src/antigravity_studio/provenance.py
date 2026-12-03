@@ -31,7 +31,10 @@ EXPECTED_GATE_IDS = frozenset(
     }
 )
 VALID_RECEIPT_STAGES = frozenset(
-    {"research", "brand_dna", "website", "cast", "shot", "score", "hyperframes", "master"}
+    {
+        "research", "brand_dna", "style_bible", "website", "cast", "product", "plate", "keyframe",
+        "frame_bridge", "shot", "score", "dialogue", "sfx", "hyperframes", "master",
+    }
 )
 STATE_SUBMAPS = (
     "receipts",

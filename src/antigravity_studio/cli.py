@@ -35,6 +35,7 @@ from antigravity_studio.state import (
     set_execution_mode,
     summarize_status,
 )
+from antigravity_studio.tool_registry import add_cli_commands, run_cli_tool
 
 
 class _StructuredArgumentParser(argparse.ArgumentParser):
@@ -64,7 +65,9 @@ def _format_human(payload: dict[str, Any]) -> str:
         "feedback",
         "warning",
         "summary",
+        "message",
         "error",
+        "code",
         "review_prompt",
         "instruction",
         "reel_path",
@@ -74,6 +77,10 @@ def _format_human(payload: dict[str, Any]) -> str:
     ):
         if key in payload and payload[key] not in (None, ""):
             lines.append(f"  {key}: {payload[key]}")
+    if len(lines) == 1:  # registry tools: show their plain top-level facts instead of a bare status
+        for key, value in payload.items():
+            if key != "ok" and isinstance(value, str | int | float | bool) and value not in ("", None):
+                lines.append(f"  {key}: {value}")
     if payload.get("pending_change_requests"):
         lines.append("  pending_change_requests:")
         for item in payload["pending_change_requests"]:
@@ -86,6 +93,14 @@ def _format_human(payload: dict[str, Any]) -> str:
         lines.append(f"  ingested: {len(payload['ingested'])} file(s)")
         for item in payload["ingested"]:
             lines.append(f"    - [{item.get('kind')}] {item.get('dest')}")
+    if isinstance(payload.get("steps"), list):
+        lines.append("  steps:")
+        for item in payload["steps"]:
+            if not isinstance(item, dict):
+                continue
+            lines.append(f"    [{'OK' if item.get('ok') else 'FAIL'}] {item.get('step')}: {item.get('detail', '')}")
+            if item.get("fix"):
+                lines.append(f"        fix: {item['fix'].get('command') or item['fix']}")
     if payload.get("issues"):
         lines.append("  issues:")
         for issue in payload["issues"]:
@@ -263,7 +278,8 @@ def build_parser() -> argparse.ArgumentParser:
     mv_sub = p_mv.add_subparsers(dest="movie_command", required=True)
     m_init = mv_sub.add_parser("init", help="Scaffold a movie project from an original template.")
     m_init.add_argument("project_dir", type=str)
-    m_init.add_argument("--template", default="rudra-monsoon-vigilante")
+    m_init.add_argument("--template", default="rudra-monsoon-vigilante",
+                        help="blank (one empty shot, your own film) or rudra-monsoon-vigilante (the sample)")
     m_init.add_argument("--project-id", default=None)
     m_init.add_argument("--format", choices=["long", "short"], default="long", dest="fmt")
     m_init.add_argument("--force", action="store_true")
@@ -282,6 +298,7 @@ def build_parser() -> argparse.ArgumentParser:
     m_mix.add_argument("--output", default="exports/movie_master.mp4")
     m_mix.add_argument("--json", action="store_true", dest="as_json")
 
+    add_cli_commands(sub, set(sub.choices))  # v0.3+ registry tools (same functions as MCP)
     return parser
 
 
@@ -311,6 +328,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     as_json = bool(getattr(args, "as_json", False))
+
+    if getattr(args, "_studio_tool", None):
+        return _emit(run_cli_tool(args), as_json)
 
     try:
         if args.command == "doctor":

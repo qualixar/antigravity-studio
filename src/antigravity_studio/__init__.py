@@ -5,6 +5,6 @@ from importlib.metadata import PackageNotFoundError, version
 try:
     __version__ = version("antigravity-studio")
 except PackageNotFoundError:  # pragma: no cover - editable/uninstalled fallback
-    __version__ = "0.2.3"
+    __version__ = "0.3.0"
 
 VERIFIER_VERSION = f"agstudio-gates-{__version__}"

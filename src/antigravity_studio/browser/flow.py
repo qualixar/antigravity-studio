@@ -1,0 +1,334 @@
+"""Google Flow adapter for Lane F. Every locator comes from ``flow_selectors.json``; none is written in code.
+
+Default mode is *assisted*: the studio fills everything in and focuses the Generate button, then
+returns ``waiting_for_human``; clicking Generate is the human's job. *auto_submit* is opt-in: it
+clicks Generate with human-like input, one submit at a time and at least 20 seconds apart.
+Downloads take the 720p original (or 360p for drafts) and refuse the 4K upscaled option, which
+costs credits.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections.abc import Callable
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from antigravity_studio.browser.agent_browser import AgentBrowser, count_of, ref_of
+from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
+from antigravity_studio.hashing import project_lock, read_json, utc_now_iso, write_json_atomic
+from antigravity_studio.paths import user_data_dir
+
+SELECTORS_FILE = "flow_selectors.json"
+MIN_SUBMIT_SPACING_SEC = 20.0
+LAST_SUBMIT_FILE = "flow-last-submit.json"
+QUALITIES = {"720p": "download_720p", "360p": "download_360p"}
+# Controls that are on screen as soon as a Flow project opens; the rest only appear after a clip exists.
+ALWAYS_PRESENT = ("prompt_box", "generate_button", "ingredient_button", "settings_trigger")
+REQUIRED = ("prompt_box", "generate_button", "settings_trigger", "model_option", "aspect_option", "result_card",
+            "download_button")
+
+
+def selectors_not_captured() -> StudioError:
+    return StudioError(StudioFailure(
+        ErrorClass.FIX_INPUT, "flow_selectors_not_captured", "Flow's page controls have not been captured yet, so the studio will not guess.",
+        "Run the live capture session with the account owner, then run browser selftest.",
+        {"kind": "human", "reason": "capture_flow_selectors"}))
+
+
+def ui_page_changed(names: list[str]) -> StudioError:
+    return StudioError(StudioFailure(
+        ErrorClass.UI_CHANGED, "ui_changed", f"Flow's page changed: {', '.join(names)}.",
+        "The studio stopped before clicking anything; update the selectors or report this.",
+        {"kind": "report_bug", "reason": "ui_changed", "names": names}))
+
+
+def load_selectors(path: Path | None = None) -> dict[str, Any]:
+    """Read the selector file (packaged one by default)."""
+    text = (Path(path).read_text(encoding="utf-8") if path else
+            resources.files("antigravity_studio.browser").joinpath(SELECTORS_FILE).read_text(encoding="utf-8"))
+    raw = json.loads(text)
+    if not isinstance(raw, dict) or not isinstance(raw.get("selectors"), dict):
+        raise ValueError("flow selectors file is malformed")  # noqa: TRY004 - bad file content, not a bad type
+    return raw
+
+
+def selectors_status(data: dict[str, Any]) -> dict[str, Any]:
+    """{'captured': bool, 'missing': [names with no locator]}."""
+    chosen = data["selectors"]
+    return {"captured": data.get("captured_on") is not None, "missing": [n for n in REQUIRED if not chosen.get(n)]}
+
+
+class FlowAdapter:
+    def __init__(
+        self, browser: AgentBrowser, selectors: dict[str, Any], *, sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.time, state_dir: Path | None = None,
+    ) -> None:
+        self.browser, self.data = browser, selectors
+        self._sleep, self._clock = sleep, clock
+        self._state_dir = state_dir
+
+    # ------------------------------------------------------------------ locators
+
+    def require_captured(self) -> None:
+        status = selectors_status(self.data)
+        if not status["captured"] or status["missing"]:
+            raise selectors_not_captured()
+
+    def _locator(self, name: str, **fmt: str) -> dict[str, Any] | None:
+        spec = self.data["selectors"].get(name)
+        if not spec:
+            return None
+        return {k: (v.format(**fmt) if isinstance(v, str) else v) for k, v in spec.items()}
+
+    def _find(self, name: str, **fmt: str) -> Any:
+        spec = self._locator(name, **fmt)
+        if spec is None:
+            raise selectors_not_captured()
+        return self.browser.find(str(spec["by"]), str(spec["value"]), name=spec.get("name"))
+
+    def present(self, name: str, **fmt: str) -> bool:
+        try:
+            return count_of(self._find(name, **fmt)) > 0
+        except StudioError as err:
+            if err.failure.error_class is ErrorClass.UI_CHANGED:
+                return False
+            raise
+
+    def resolve(self, name: str, **fmt: str) -> str:
+        """The element reference for a named locator; UI_CHANGED naming it when Flow no longer has it."""
+        ref = ref_of(self._find(name, **fmt))
+        if ref is None:
+            raise ui_page_changed([name])
+        return ref
+
+    # ------------------------------------------------------------------ steps
+
+    def open_project(self, url: str | None = None) -> None:
+        """Stay on the Flow project that is already open; otherwise open Flow and start a new project.
+
+        Pre-release review HIGH 10: opening flow_url every time left the user's project for Flow's home
+        page, which has no prompt box.
+        """
+        if url is None and "/project/" in self.browser.get_url():
+            self.browser.guard("open")
+            return
+        self.browser.open(url or str(self.data.get("flow_url", "")))
+        self.browser.guard("open")
+        if self._has("new_project") and not self.present("prompt_box"):
+            self.browser.click(self.resolve("new_project"))
+            self.browser.guard("new_project")
+
+    def _has(self, name: str) -> bool:
+        return bool(self.data["selectors"].get(name))
+
+    def _ensure_settings(self) -> None:
+        """Flow keeps mode, aspect, model, resolution, length and count in one popover behind a trigger."""
+        if self._has("settings_trigger") and not self.present("model_picker"):
+            self.browser.click(self.resolve("settings_trigger"))
+
+    def _choose(self, picker: str, option: str, value: str) -> None:
+        self._ensure_settings()
+        if self._has(picker):
+            self.browser.click(self.resolve(picker))
+        self.browser.click(self.resolve(option, value=value))
+
+    def set_mode(self, mode: str = "Video") -> None:
+        """Image or Video generation."""
+        self._choose("mode_picker", "mode_option", mode)
+
+    def set_reference_mode(self, mode: str = "Ingredients") -> None:
+        """Ingredients (reference images) or Frames (start/end frames)."""
+        self._choose("reference_mode_picker", "reference_mode_option", mode)
+
+    def set_model(self, model: str) -> None:
+        self._choose("model_picker", "model_option", model)
+
+    def set_aspect(self, aspect: str) -> None:
+        self._choose("aspect_picker", "aspect_option", aspect)
+
+    def set_resolution(self, resolution: str = "720p") -> None:
+        self._choose("resolution_picker", "resolution_option", resolution)
+
+    def set_count(self, count: int = 1) -> None:
+        self._choose("count_picker", "count_option", f"x{int(count)}")
+
+    def set_duration(self, seconds: int) -> None:
+        """Flow's length control is a range slider (verified 3 Dec: 0..12 = 3..15 s); older pages used options."""
+        spec = self._locator("duration_slider")
+        if spec is None:
+            self._choose("duration_picker", "duration_option", str(seconds))
+            return
+        low, high = int(spec.get("min_seconds", 3)), int(spec.get("max_seconds", 15))
+        if not low <= int(seconds) <= high:
+            raise StudioError(StudioFailure(
+                ErrorClass.FIX_INPUT, "flow_duration_out_of_range", f"Flow clips are {low} to {high} seconds; {seconds} was asked for.",
+                f"Pick a length between {low} and {high} seconds.", {"kind": "edit_input", "field": "duration_sec"}))
+        self._ensure_settings()
+        label = json.dumps(str(spec["name"]))
+        script = (
+            "(()=>{const s=document.querySelector('input[type=range][aria-label='+JSON.stringify(" + label + ")+']');"
+            "if(!s)return false;const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
+            f"set.call(s,'{int(seconds) - low}');s.dispatchEvent(new Event('input',{{bubbles:true}}));"
+            "s.dispatchEvent(new Event('change',{bubbles:true}));return true})()"
+        )
+        reply = self.browser.evaluate(script)
+        if not bool(reply.get("result", reply) if isinstance(reply, dict) else reply):
+            raise ui_page_changed(["duration_slider"])
+
+    def configure_video(self, *, model: str, aspect: str, seconds: int, resolution: str = "720p") -> None:
+        """Every generation setting Flow needs for one clip, using only captured locators."""
+        self.set_mode("Video")
+        if self._has("reference_mode_option"):
+            self.set_reference_mode("Ingredients")
+        self.set_aspect(aspect)
+        self.set_model(model)
+        if self._has("resolution_option"):
+            self.set_resolution(resolution)
+        self.set_duration(seconds)
+        if self._has("count_option"):
+            self.set_count(1)  # one take per submit: never spend credits on extra variants silently
+
+    def add_library_ingredients(self, names: list[str]) -> None:
+        """Pin assets already in the Flow library (for example a saved avatar) to the prompt."""
+        for asset in names:
+            self.browser.click(self.resolve("ingredient_button"))
+            if self._has("ingredient_search"):
+                self.browser.fill(self.resolve("ingredient_search"), asset)
+            self.browser.click(self.resolve("ingredient_option", value=asset))
+            if self._has("ingredient_confirm") and self.present("ingredient_confirm"):
+                self.browser.click(self.resolve("ingredient_confirm"))
+
+    def attach_ingredients(self, paths: list[Path]) -> list[Path]:
+        """Upload reference files when Flow exposes a file input; returns the files left for the human to drop in."""
+        if not paths:
+            return []
+        if not self._has("ingredient_input"):
+            return list(paths)  # Flow's uploader opens a system file dialog: assisted mode hands these over
+        self.browser.upload(self.resolve("ingredient_input"), list(paths))
+        return []
+
+    def fill_prompt(self, text: str) -> None:
+        """Type the prompt. The caller passes the prompt that already passed the Gate 1B lint."""
+        self.browser.fill(self.resolve("prompt_box"), text)
+
+    # ------------------------------------------------------------------ submit
+
+    def focus_generate(self) -> bool:
+        spec = self._locator("generate_button")
+        if spec is None or not spec.get("name"):
+            return False
+        script = (
+            "(()=>{const n=" + json.dumps(str(spec["name"]).lower()) + ";"
+            "const b=[...document.querySelectorAll('button,[role=button]')].find(e=>"
+            "((e.getAttribute('aria-label')||e.textContent||'').trim().toLowerCase()===n));"
+            "if(b){b.focus();return true}return false})()"
+        )
+        reply = self.browser.evaluate(script)
+        return bool(reply.get("result", reply) if isinstance(reply, dict) else reply)
+
+    def _spacing_file(self) -> Path:
+        return (self._state_dir or user_data_dir()) / LAST_SUBMIT_FILE
+
+    def _wait_for_spacing(self) -> float:
+        try:
+            last = float(read_json(self._spacing_file()).get("at", 0.0))
+        except (OSError, ValueError, json.JSONDecodeError, AttributeError):
+            last = 0.0
+        remaining = MIN_SUBMIT_SPACING_SEC - (self._clock() - last)
+        if remaining > 0:
+            self._sleep(remaining)
+        return max(0.0, remaining)
+
+    def submit(self, *, auto_submit: bool = False) -> dict[str, Any]:
+        """Assisted (default): focus Generate and hand over to the human. auto_submit: click it, politely."""
+        self.browser.guard("before_submit")
+        if not auto_submit:
+            focused = self.focus_generate()
+            self.browser.raise_window()
+            return {"waiting_for_human": True, "focused": focused,
+                    "message": "Everything is filled in. Press Generate in the Chrome window yourself."}
+        spacing_dir = self._state_dir or user_data_dir()
+        with project_lock(spacing_dir):
+            waited = self._wait_for_spacing()
+            self.browser.with_input_mode("human").click(self.resolve("generate_button"))
+            write_json_atomic(self._spacing_file(), {"at": self._clock(), "at_iso": utc_now_iso()})
+        self.browser.guard("after_submit")
+        return {"waiting_for_human": False, "submitted": True, "waited_sec": round(waited, 1)}
+
+    # ------------------------------------------------------------------ results
+
+    def result_count(self) -> int:
+        return count_of(self._find("result_card")) if self.present("result_card") else 0
+
+    def rendering(self) -> bool:
+        """True while Flow still shows a progress percentage on a card (cards get buttons before they finish)."""
+        pattern = self.data.get("in_progress_pattern")
+        return bool(pattern) and re.search(str(pattern), self.browser.get_text()) is not None
+
+    def wait_for_result(self, baseline: int = 0, *, timeout: float = 600.0, poll: float = 5.0) -> int:
+        """Poll until there are more result cards than ``baseline``; RETRYABLE on timeout."""
+        start = self._clock()
+        while True:
+            self.browser.guard("waiting")
+            now = self.result_count()
+            if now > baseline and not self.rendering():
+                return now
+            if self._clock() - start >= timeout:
+                raise StudioError(StudioFailure(
+                    ErrorClass.RETRYABLE, "flow_result_timeout", "No new clip has appeared in Flow yet.",
+                    "Check that Generate was pressed, then run the download step again.",
+                    {"kind": "retry_later", "after_sec": 30.0}))
+            self._sleep(poll)
+
+    def download_original(self, dest: Path, quality: str = "720p") -> Path:
+        """Download the 720p original (or 360p draft) to ``dest``. Refuses the 4K upscaled option."""
+        if quality not in QUALITIES:
+            raise StudioError(StudioFailure(
+                ErrorClass.FIX_INPUT, "flow_quality_blocked",
+                f"'{quality}' is not allowed: only 720p originals and 360p drafts are downloaded (4K upscaling costs credits).",
+                "Use quality 720p or 360p.", {"kind": "edit_input", "field": "quality"}))
+        option = QUALITIES[quality]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not self._has(option):
+            # Live Flow (3 Dec 2026): Download saves the generated original directly, with no quality menu.
+            if quality != "720p":
+                raise StudioError(StudioFailure(
+                    ErrorClass.FIX_INPUT, "flow_quality_unavailable", f"This Flow page offers no {quality} download, only the original.",
+                    "Use quality 720p (the original).", {"kind": "edit_input", "field": "quality"}))
+            self.browser.download(self.resolve("download_button"), dest)
+            return self._check_download(dest)
+        self.browser.click(self.resolve("download_button"))
+        if not self.present(option):
+            if self.present("download_4k_upscaled"):
+                raise StudioError(StudioFailure(
+                    ErrorClass.POLICY, "flow_only_upscaled",
+                    f"Flow only offers the 4K upscaled download here, not the {quality} original; the studio blocked it because it costs credits.",
+                    "Wait for the original to finish rendering, or download it by hand.", {"kind": "human", "reason": "upscale_credits"}))
+            raise ui_page_changed([option])
+        self.browser.download(self.resolve(option), dest)
+        return self._check_download(dest)
+
+    def _check_download(self, dest: Path) -> Path:
+        if not dest.is_file() or dest.stat().st_size == 0:
+            raise StudioError(StudioFailure(
+                ErrorClass.RETRYABLE, "flow_download_empty", "The download did not produce a file.",
+                "The studio will try the download again.", {"kind": "retry_later", "after_sec": 10.0}))
+        return dest
+
+    # ------------------------------------------------------------------ selftest
+
+    def selftest(self) -> dict[str, Any]:
+        status = selectors_status(self.data)
+        if not status["captured"]:
+            return {"ok": True, "ready": False, "status": "not_captured",
+                    "message": "Flow selectors are not captured yet; nothing was checked."}
+        names = [n for n in ALWAYS_PRESENT if self.data["selectors"].get(n)]
+        missing = [n for n in names if not self.present(n)]
+        broken = [*status["missing"], *(n for n in missing if n not in status["missing"])]
+        if broken:
+            raise ui_page_changed(broken)
+        return {"ok": True, "ready": True, "status": "ok", "checked": names}

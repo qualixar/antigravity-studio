@@ -1,9 +1,14 @@
-"""~/Downloads intake for Google Flow, Flow Music, Genie, and Stitch exports.
+"""~/Downloads intake for Google Flow, Flow Music, Genie, Stitch and Pomelli exports.
+
+Kinds: Flow/Genie video, Flow Music audio, Stitch exports (zip, html, svg, or an image with
+"stitch" in its name), and stills. Any other .png/.jpg/.jpeg/.webp is image intake:
+"pomelli_image" when "pomelli" is in the name, else "flow_image" (Nano Banana keyframes,
+turnaround sheets, product packshots). Images land in assets/images.
 
 Safety model: files are COPIED (never moved or deleted), partial downloads and files still
-being written are skipped, every media file is ffprobe-verified, Stitch zips are checked for
-path traversal, and each accepted file gets a SHA-256 receipt plus a ledger entry so a
-re-scan is idempotent.
+being written are skipped, every media file is ffprobe-verified, images are decoded with Pillow
+(PNG/JPEG/WEBP only, at least 64x64), Stitch zips are checked for path traversal, and each
+accepted file gets a SHA-256 receipt plus a ledger entry so a re-scan is idempotent.
 """
 
 from __future__ import annotations
@@ -32,6 +37,9 @@ RECEIPTS_REL = "receipts/downloads"
 VIDEO_EXT = frozenset({".mp4", ".mov", ".m4v", ".webm"})
 AUDIO_EXT = frozenset({".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"})
 STITCH_EXT = frozenset({".zip", ".html", ".htm", ".png", ".jpg", ".jpeg", ".webp", ".svg"})
+IMAGE_EXT = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+IMAGE_FORMATS = frozenset({"PNG", "JPEG", "WEBP"})
+MIN_IMAGE_SIDE = 64
 PARTIAL_SUFFIXES = (".crdownload", ".part", ".download", ".tmp", ".partial")
 MAX_FILE_BYTES = 8 * 1024**3
 DEST_DIRS = {
@@ -39,6 +47,8 @@ DEST_DIRS = {
     "genie_clip": "assets/genie",
     "flow_music": "assets/music",
     "stitch_export": "assets/stitch",
+    "flow_image": "assets/images",
+    "pomelli_image": "assets/images",
 }
 
 
@@ -54,7 +64,25 @@ def classify_download(path: Path) -> str | None:
         return "genie_clip" if "genie" in name else "flow_video"
     if ext in AUDIO_EXT:
         return "flow_music"
+    if ext in IMAGE_EXT:
+        return "pomelli_image" if "pomelli" in name else "flow_image"
     return None
+
+
+def _verify_image(path: Path) -> tuple[bool, str, dict[str, Any]]:
+    try:
+        with Image.open(path) as img:
+            img.verify()
+        with Image.open(path) as img:  # verify() leaves the handle unusable, so reopen
+            width, height = img.size
+            fmt = img.format or "unknown"
+    except (OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError) as exc:
+        return False, f"unreadable image: {exc}", {}
+    if fmt not in IMAGE_FORMATS:
+        return False, f"unsupported image format {fmt} (need PNG, JPEG or WEBP)", {}
+    if width < MIN_IMAGE_SIDE or height < MIN_IMAGE_SIDE:
+        return False, f"image too small ({width}x{height}); need at least {MIN_IMAGE_SIDE}x{MIN_IMAGE_SIDE}", {}
+    return True, "", {"width": width, "height": height, "format": fmt}
 
 
 def _verify(kind: str, path: Path) -> tuple[bool, str, dict[str, Any]]:
@@ -79,14 +107,8 @@ def _verify(kind: str, path: Path) -> tuple[bool, str, dict[str, Any]]:
         if unsafe:
             return False, f"unsafe zip entry paths (zip-slip): {unsafe[:3]}", {}
         return True, "", {"entries": len(names)}
-    if ext in (".png", ".jpg", ".jpeg", ".webp"):
-        try:
-            with Image.open(path) as img:
-                img.verify()
-                size = img.size
-        except (OSError, SyntaxError) as exc:
-            return False, f"unreadable image: {exc}", {}
-        return True, "", {"width": size[0], "height": size[1]}
+    if ext in IMAGE_EXT:
+        return _verify_image(path)
     return True, "", {}
 
 

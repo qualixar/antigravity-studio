@@ -1,25 +1,58 @@
 # SETUP.md: agent-guided setup for Antigravity Studio
 
-> Follow this file step by step when a user says:
-> **"Set up Antigravity Studio from https://github.com/qualixar/antigravity-studio by following its SETUP.md."**
+> Follow this file step by step when a user says something like:
+> **"Install Antigravity Studio for me: follow https://github.com/qualixar/antigravity-studio/blob/main/SETUP.md
+> exactly, then run agstudio setup and walk me through it."**
 > Most users are not technical. Explain each step in one plain sentence, ask before installing anything,
 > and never run commands that need an administrator password on their behalf.
 
-## Step 1: make sure `uv` exists
+## Step 1: install the studio
+
+Use the installer for the user's system. It needs nothing pre-installed, runs inside the user's own home folder,
+never asks for an administrator password, installs `uv` (a pinned version) if it is missing, installs the studio,
+and then runs `agstudio setup`. Python and FFmpeg do **not** need to be installed separately: `uv` fetches Python,
+and the package bundles an FFmpeg binary. There is no telemetry.
+
+macOS and Linux:
 
 ```bash
-uv --version
+curl -LsSf https://raw.githubusercontent.com/qualixar/antigravity-studio/main/install.sh | sh
 ```
 
-If it is missing, ask the user, then install it the official way for their OS
-(<https://docs.astral.sh/uv/getting-started/installation/>): macOS `brew install uv`,
-Windows `winget install --id=astral-sh.uv -e`. Python and FFmpeg do **not** need to be installed separately:
-`uv` fetches Python, and the package bundles an FFmpeg binary.
+Windows (PowerShell):
 
-## Step 2: check the studio runs
+```powershell
+irm https://raw.githubusercontent.com/qualixar/antigravity-studio/main/install.ps1 | iex
+```
+
+Ask the user before running either line. To pass options on to setup, save the script and run it with arguments,
+for example `sh install.sh --yes`. Re-running an installer is safe: it upgrades in place.
+
+If the user already has `uv`, this also works: `uv tool install antigravity-studio`. If `uv` is missing and the user
+prefers a package manager, macOS `brew install uv` and Windows `winget install --id=astral-sh.uv -e` are the official
+alternatives (<https://docs.astral.sh/uv/getting-started/installation/>).
+
+## Step 2: run setup and check it works
+
+`agstudio setup` is a short guided first run: it connects the studio to the user's apps, fetches the small helper
+downloads (face-check models and the fast browser helper), saves the order of access lanes, and finishes with a
+health check. It asks a few yes/no questions when a person is at the terminal.
+
+For an agent that cannot answer prompts, run it without them:
 
 ```bash
-uvx antigravity-studio doctor
+agstudio setup --yes --json
+```
+
+`--yes` takes the defaults and never prompts; `--json` prints one result you can read back to the user (each step
+has `ok` and a plain `detail`). Use `--dry-run` first to show what would change without changing anything. Do not
+paste the user's API key into setup; if they want to connect a Google AI Studio key, tell them to run
+`agstudio connect google` themselves so the key goes straight to their keychain.
+
+Then check the studio:
+
+```bash
+agstudio doctor
 ```
 
 Expect `[OK]`. If it reports that Hindi/Indic captions need FriBiDi and the user wants Hindi captions, suggest
@@ -32,10 +65,10 @@ Ask which app they use, then run the matching command and read the printed instr
 
 | App | Command |
 |---|---|
-| Google Antigravity | `uvx antigravity-studio install-plugin --target antigravity` (then restart Antigravity) |
-| Gemini app (Mac only; on Windows use Antigravity) | `uvx antigravity-studio install-plugin --target gemini-app` (prints Name, Description, Command and the Skill to paste) |
-| Claude Code | `uvx antigravity-studio install-plugin --target claude-code` (prints one `claude mcp add` command) |
-| All of them | `uvx antigravity-studio install-plugin --target all` |
+| Google Antigravity | `agstudio install-plugin --target antigravity` (then restart Antigravity) |
+| Gemini app (Mac only; on Windows use Antigravity) | `agstudio install-plugin --target gemini-app` (prints Name, Description, Command and the Skill to paste) |
+| Claude Code | `agstudio install-plugin --target claude-code` (prints one `claude mcp add` command) |
+| All of them | `agstudio install-plugin --target all` |
 
 For the Gemini app, read all printed steps back in order and make sure the user does the last two: switch the
 **Chat | Task** switch under the message box to **Task** (or press **⌘.**), because Chat mode is cloud-only and never
@@ -45,7 +78,7 @@ loads Local MCP tools, and attach the project folder with the **Folders** chip. 
 Optional companion skills for motion graphics and motion websites:
 
 ```bash
-uvx antigravity-studio install-skills brief2mp4 brief2motion --target antigravity
+agstudio install-skills brief2mp4 brief2motion --target antigravity
 ```
 
 ## Step 4: first project

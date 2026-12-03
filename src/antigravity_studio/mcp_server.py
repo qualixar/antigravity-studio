@@ -1,4 +1,4 @@
-"""Single stdio MCP server exposing 22 typed, fail-closed Antigravity Studio tools.
+"""Single stdio MCP server exposing 23 typed, fail-closed Antigravity Studio tools.
 
 stdout belongs to the JSON-RPC stream: nothing in this module (or anything it imports) may print.
 """
@@ -27,11 +27,13 @@ from antigravity_studio.reel import render_short_reel
 from antigravity_studio.state import (
     compute_next_step,
     ingest_downloaded_file,
+    record_attempt_failure,
     record_receipt,
     record_user_review,
     set_execution_mode,
     summarize_status,
 )
+from antigravity_studio.tool_registry import register_mcp
 
 mcp = MCPServer(
     "antigravity-studio",
@@ -116,6 +118,12 @@ def studio_record_receipt(
         duration_sec=duration_sec,
         notes=notes,
     )
+
+
+@mcp.tool()
+def studio_record_failure(project_dir: str, artifact_id: str, reason: str) -> dict[str, Any]:
+    """Record a rejected generation attempt against the bounded retry cap for an artifact."""
+    return record_attempt_failure(Path(project_dir).expanduser(), artifact_id, reason)
 
 
 @mcp.tool()
@@ -291,8 +299,8 @@ def studio_movie_init(
     format: str = "long",
     force: bool = False,
 ) -> dict[str, Any]:
-    """Scaffold a multi-character movie (Cast Vault of 2-6 locked characters, scenes, up to 30 shots,
-    en-IN + Hindi dialogue) from the original Rudra template, plus a copy-paste PROMPTS.md."""
+    """Scaffold a movie project. template="blank" starts your own film (one empty shot, no cast); the default
+    is the original RUDRA sample (4 characters, 8 shots, en-IN + Hindi), plus a copy-paste PROMPTS.md."""
     return write_movie_project(
         Path(project_dir).expanduser(), project_id=project_id, template=template, fmt=format, force=force
     )
@@ -319,6 +327,9 @@ def studio_movie_mix(
     """Stitch verified shots + character dialogue + SFX + sidechain-ducked Flow Music stems + visual tail;
     master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions."""
     return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel)
+
+
+register_mcp(mcp)  # v0.3+ registry tools: identical to their `agstudio ... --json` CLI commands
 
 
 def run_mcp_server() -> None:

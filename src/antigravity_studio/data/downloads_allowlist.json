@@ -1,0 +1,205 @@
+{
+  "schema_version": "1.0.0",
+  "approved_licences": [
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "Node.js"
+  ],
+  "items": [
+    {
+      "id": "sface",
+      "version": "2021dec",
+      "licence_spdx": "Apache-2.0",
+      "licence_url": "https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/LICENSE",
+      "platform": "any",
+      "urls": [
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/ba91a3b91d00d76e86540d4013f944bd6b514e39/models/face_recognition_sface/face_recognition_sface_2021dec.onnx"
+      ],
+      "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+      "size_bytes": 38696353,
+      "filename": "face_recognition_sface_2021dec.onnx",
+      "executable": false,
+      "archive": null,
+      "extract_member": null
+    },
+    {
+      "id": "yunet",
+      "version": "2023mar",
+      "licence_spdx": "MIT",
+      "licence_url": "https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE",
+      "platform": "any",
+      "urls": [
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+      ],
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "size_bytes": 232589,
+      "filename": "face_detection_yunet_2023mar.onnx",
+      "executable": false,
+      "archive": null,
+      "extract_member": null
+    },
+    {
+      "id": "agent-browser",
+      "version": "0.45.0",
+      "licence_spdx": "Apache-2.0",
+      "licence_url": "https://github.com/vercel-labs/agent-browser/blob/main/LICENSE",
+      "platform": "darwin-arm64",
+      "urls": [
+        "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-darwin-arm64"
+      ],
+      "sha256": "bdd665cddefcc61488e0ffe383d7aee33d47b7a6b5b36dc75ae10d1e827826f7",
+      "size_bytes": 20087232,
+      "filename": "agent-browser-darwin-arm64",
+      "executable": true,
+      "archive": null,
+      "extract_member": null
+    },
+    {
+      "id": "agent-browser",
+      "version": "0.45.0",
+      "licence_spdx": "Apache-2.0",
+      "licence_url": "https://github.com/vercel-labs/agent-browser/blob/main/LICENSE",
+      "platform": "darwin-x64",
+      "urls": [
+        "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-darwin-x64"
+      ],
+      "sha256": "4696167af4c90394c1cd1da78d461f39bd074d3e0d686ac57cf67b29e28b2171",
+      "size_bytes": 22157960,
+      "filename": "agent-browser-darwin-x64",
+      "executable": true,
+      "archive": null,
+      "extract_member": null
+    },
+    {
+      "id": "agent-browser",
+      "version": "0.45.0",
+      "licence_spdx": "Apache-2.0",
+      "licence_url": "https://github.com/vercel-labs/agent-browser/blob/main/LICENSE",
+      "platform": "linux-x64",
+      "urls": [
+        "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-linux-x64"
+      ],
+      "sha256": "5eff2baaabb337ec728e4571ccfb228ad1fb6babce529fcaf7a6062fcdec6087",
+      "size_bytes": 23180784,
+      "filename": "agent-browser-linux-x64",
+      "executable": true,
+      "archive": null,
+      "extract_member": null
+    },
+    {
+      "id": "agent-browser",
+      "version": "0.45.0",
+      "licence_spdx": "Apache-2.0",
+      "licence_url": "https://github.com/vercel-labs/agent-browser/blob/main/LICENSE",
+      "platform": "linux-arm64",
+      "urls": [
+        "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-linux-arm64"
+      ],
+      "sha256": "dcdab91ae7ce8ee3bd6a189e3e5ce41b8f713e4b07c25cb18506b984960cd224",
+      "size_bytes": 20192928,
+      "filename": "agent-browser-linux-arm64",
+      "executable": true,
+      "archive": null,
+      "extract_member": null
+    },
+    {
+      "id": "agent-browser",
+      "version": "0.45.0",
+      "licence_spdx": "Apache-2.0",
+      "licence_url": "https://github.com/vercel-labs/agent-browser/blob/main/LICENSE",
+      "platform": "win32-x64",
+      "urls": [
+        "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-win32-x64.exe"
+      ],
+      "sha256": "191a4a04bed6fbecc0260eb0fe73f1ab3779a9595bb74e414606b4f57a0ff120",
+      "size_bytes": 22651904,
+      "filename": "agent-browser-win32-x64.exe",
+      "executable": true,
+      "archive": null,
+      "extract_member": null
+    },
+    {
+      "id": "node",
+      "version": "26.14.0",
+      "licence_spdx": "Node.js",
+      "licence_url": "https://github.com/nodejs/node/blob/v26.14.0/LICENSE",
+      "platform": "darwin-arm64",
+      "urls": [
+        "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz"
+      ],
+      "sha256": "1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe",
+      "size_bytes": 58318372,
+      "filename": "node-v26.14.0-darwin-arm64.tar.gz",
+      "executable": true,
+      "archive": "tar.gz",
+      "extract_member": null
+    },
+    {
+      "id": "node",
+      "version": "26.14.0",
+      "licence_spdx": "Node.js",
+      "licence_url": "https://github.com/nodejs/node/blob/v26.14.0/LICENSE",
+      "platform": "darwin-x64",
+      "urls": [
+        "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz"
+      ],
+      "sha256": "beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8",
+      "size_bytes": 59814130,
+      "filename": "node-v26.14.0-darwin-x64.tar.gz",
+      "executable": true,
+      "archive": "tar.gz",
+      "extract_member": null
+    },
+    {
+      "id": "node",
+      "version": "26.14.0",
+      "licence_spdx": "Node.js",
+      "licence_url": "https://github.com/nodejs/node/blob/v26.14.0/LICENSE",
+      "platform": "linux-x64",
+      "urls": [
+        "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz"
+      ],
+      "sha256": "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1",
+      "size_bytes": 34762392,
+      "filename": "node-v26.14.0-linux-x64.tar.xz",
+      "executable": true,
+      "archive": "tar.xz",
+      "extract_member": null
+    },
+    {
+      "id": "node",
+      "version": "26.14.0",
+      "licence_spdx": "Node.js",
+      "licence_url": "https://github.com/nodejs/node/blob/v26.14.0/LICENSE",
+      "platform": "linux-arm64",
+      "urls": [
+        "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-arm64.tar.xz"
+      ],
+      "sha256": "99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b",
+      "size_bytes": 33346980,
+      "filename": "node-v26.14.0-linux-arm64.tar.xz",
+      "executable": true,
+      "archive": "tar.xz",
+      "extract_member": null
+    },
+    {
+      "id": "node",
+      "version": "26.14.0",
+      "licence_spdx": "Node.js",
+      "licence_url": "https://github.com/nodejs/node/blob/v26.14.0/LICENSE",
+      "platform": "win32-x64",
+      "urls": [
+        "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
+      ],
+      "sha256": "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c",
+      "size_bytes": 41097160,
+      "filename": "node-v26.14.0-win-x64.zip",
+      "executable": true,
+      "archive": "zip",
+      "extract_member": null
+    }
+  ]
+}

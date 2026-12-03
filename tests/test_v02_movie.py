@@ -46,6 +46,9 @@ def _build_project(root: Path, fmt: str = "long") -> dict[str, Any]:
     write_json_atomic(root / "movie.manifest.json", m)
     make_textured_png(root / "cast" / "rudra_master.png", "#1C1A1E", "#D4A359")
     make_textured_png(root / "cast" / "kavya_master.png", "#121214", "#8C5A3C")
+    for cid in ("rudra", "kavya"):  # M7: reference images need SHA-256 receipts too
+        assert record_receipt(root, artifact_id=f"cast_{cid}", stage="cast", tool="flow", model="nano",
+                              rel_file_path=f"cast/{cid}_master.png")["ok"]
     for n, shot in enumerate(m["shots"]):
         make_rich_motion_clip(root / shot["output_path"], duration=2.2, freq=300 + 100 * n)
         assert record_receipt(root, artifact_id=shot["id"], stage="shot", tool="google_flow", model="omni-flash",

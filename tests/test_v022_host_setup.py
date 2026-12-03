@@ -163,8 +163,8 @@ def test_printed_commands_are_quoted_for_the_users_shell() -> None:
     launcher = {"command": r"C:\Users\A B\.local\bin\agstudio.exe", "args": ["mcp"]}
     assert _command_line(launcher, windows=True) == '"C:\\Users\\A B\\.local\\bin\\agstudio.exe" mcp'
     assert "'" not in _command_line(launcher, windows=True)
-    posix = {"command": "/Users/a b/.local/bin/agstudio", "args": ["mcp"]}
-    assert _command_line(posix, windows=False) == "'/Users/a b/.local/bin/agstudio' mcp"
+    posix = {"command": "/home/a b/.local/bin/agstudio", "args": ["mcp"]}
+    assert _command_line(posix, windows=False) == "'/home/a b/.local/bin/agstudio' mcp"
 
 
 def test_plugin_upgrade_never_leaves_bak_folders_inside_plugins_dir(tmp_path: Path) -> None:

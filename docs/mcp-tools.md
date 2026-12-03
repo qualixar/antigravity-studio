@@ -1,6 +1,6 @@
 # MCP tools and CLI reference
 
-The server exposes 22 tools over stdio (`agstudio mcp`). Every tool returns a JSON object; failures carry
+The server exposes 78 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 55 production tools added in 0.3 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
 `ok: false` (or `passed: false` for gates) and a human-readable `error` or `issues` list. Parameters below are
 generated from the server's own schemas. `project_dir` accepts `~`.
 
@@ -12,6 +12,7 @@ generated from the server's own schemas. `project_dir` accepts `~`.
 | `studio_status` | `project_dir` | Return SHA-256 verified artifact status, per-shot drift checks, and next deterministic step. |
 | `studio_next_step` | `project_dir` | Deterministically return the exact next incomplete or unverified production stage. |
 | `studio_record_receipt` | `project_dir`, `artifact_id`, `stage`, `tool`, `model`, `rel_file_path`, `prompt_text` = `""`, `duration_sec` = `None`, `notes` = `""` | SHA-256 hash a generated artifact, archive an immutable receipt, and advance resumable state. |
+| `studio_record_failure` | `project_dir`, `artifact_id`, `reason` | Record a rejected generation attempt against the bounded retry cap (same as `agstudio record-failure`). |
 | `studio_ingest_downloads` | `project_dir`, `source_path`, `artifact_id`, `stage`, `tool`, `model`, `dest_rel_path`, `prompt_text` = `""`, `notes` = `""` | Atomically ingest a file downloaded from Flow, Pomelli, Flow Music, or Genie into its canonical slot. |
 | `studio_check_cast_drift` | `project_dir`, `shot_id` = `None` | Run Gate 2: verify SHA-256 cast refs, extract all 3 keyframes, check stability, and persist verdict. |
 | `studio_render_hyperframes` | `project_dir`, `mode` = `"endcard"`, `output_rel` = `None`, `prefer_hyperframes` = `True` | Render deterministic commercial shots (mode: 'endcard' for shot_08 or 'brand_reveal' for shot_07). |
@@ -28,6 +29,101 @@ generated from the server's own schemas. `project_dir` accepts `~`.
 | `studio_movie_status` | `project_dir` | Report Cast Vault refs, SHA-256-verified shots, missing music stems, and the next concrete action. |
 | `studio_movie_cast_check` | `project_dir` | Gate 2 for movies: per-character drift contact strips and palette coherence across every shot. |
 | `studio_movie_mix` | `project_dir`, `format` = `None`, `output_rel` = `"exports/movie_master.mp4"` | Stitch verified shots + character dialogue + SFX + sidechain-ducked Flow Music stems + visual tail; master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions. |
+
+## Production tools (0.3)
+
+These tools run the Cast Lock pipeline, access lanes, Faceless mode and the cut stages. Each one is also an `agstudio` command with `--project-dir` and `--flags`; the full option list is in [cli.md](cli.md). The `studio_stage_next` tool tells an agent what to do next and which stages wait for a person. Tools that spend money on your Google key refuse to run past the project's spending limit, and a step that would fall over to a paid lane waits for `confirmed_paid`.
+
+### Setup, access and lanes
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_setup` | `agstudio setup` | First-run setup: install the plugin for your hosts, fetch the small helpers, save lane order, run the doctor. |
+| `studio_connect_google` | `agstudio connect google` | Connect a Google AI Studio API key (checked with one model-list call before it is stored). |
+| `studio_lanes_configure` | `agstudio lanes configure` | Set the lane order (F K V H), Flow mode (assisted or auto_submit) and whether you have Flow. |
+| `studio_lanes_status` | `agstudio lanes status` | Show which access lanes work and which lane would run each stage, with reasons and costs. |
+| `studio_models_list` | `agstudio models list` | List the Gemini models your key can use (cached for a day; --refresh fetches again). |
+| `studio_runtimes_status` | `agstudio runtimes status` | Show which managed runtimes (Node, browser helper, face models) are installed. Never downloads. |
+| `studio_runtimes_install` | `agstudio runtimes install` | Download and verify managed runtimes from the approved list: node, agent-browser, sface, yunet. |
+| `studio_browser_setup` | `agstudio browser setup` | Open the studio's own Chrome window (dedicated profile, loopback debugging port) for you to sign in to Google once. |
+| `studio_browser_selftest` | `agstudio browser selftest` | Check that every Flow control the studio relies on still exists on the live page; says so plainly if not captured yet. |
+| `studio_budget_status` | `agstudio budget status` | Show a project's spending limit, what has been spent, and the last few paid steps. |
+| `studio_budget_set_cap` | `agstudio budget set-cap` | Set a project's spending limit in US dollars (paid steps that would pass it are refused). |
+| `studio_upgrade` | `agstudio upgrade` | Upgrade Antigravity Studio to the newest release (keeps keys, projects and settings). |
+| `studio_uninstall` | `agstudio uninstall` | Uninstall the studio. Without confirm it only shows the plan; purge_data also deletes the data folder. |
+| `studio_demo` | `agstudio demo` | Make a finished demo film on this computer in under a minute: no key, no network, no cost. |
+
+### Project start and scripts
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_faceless_init` | `agstudio faceless init` | Start a faceless video: write faceless.manifest.json with narrated beats, motion presets and hero flags. |
+| `studio_templates_list` | `agstudio templates list` | List the starter templates: short_film, youtube_short, ad, explainer, music_video. |
+| `studio_template_apply` | `agstudio template apply` | Write a starter beats.json and template.json (shot skeleton with durations) into the project. |
+| `studio_script_import` | `agstudio script import` | Import a .txt, .md, .fdx or .docx script into beats.json and list the character names found. |
+
+### Cast Lock: characters, products, places, style
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_cast_create` | `agstudio cast create` | Create or update a character: identity text, up to three single-angle plates on grey, optional generation. |
+| `studio_cast_approve` | `agstudio cast approve` | Approve a character once all three views exist, are receipted and show the same face (SFace check). |
+| `studio_product_create` | `agstudio product create` | Create or update a product: exact logo text, colours, invariants, watch box and its reference views. |
+| `studio_location_create` | `agstudio location create` | Create or update a location with its description, landmarks and plate images. |
+| `studio_bible_create` | `agstudio bible create` | Write the style bible: look text, hex palette, lens, lighting and reference plates. |
+| `studio_asset_approve` | `agstudio asset approve` | Approve a product, location or the style bible (kind: product | location | bible) after its images verify. |
+| `studio_library_save` | `agstudio library save` | Save an approved character (entry plus all view files, with SHA-256) to your user library. |
+| `studio_library_list` | `agstudio library list` | List the characters saved in your user library. |
+| `studio_library_use` | `agstudio library use` | Copy a library character's files into the project's cast/ folder and return how to register it. |
+| `studio_voice_map` | `agstudio voice map` | Choose which Gemini voice speaks for a character; stored in the project's voices.json. |
+| `studio_voice_line` | `agstudio voice line` | Speak one line for a character with Gemini TTS and write a WAV file (never time-stretched). |
+| `studio_identity_calibrate` | `agstudio identity calibrate` | Calibrate the face threshold from photos: positives/<character>/*.png, negatives/<claimed>/*.png. |
+| `studio_identity_check` | `agstudio identity check` | Check that an image or video shows the expected characters (face match against their anchors). |
+
+### Storyboard, shots and takes
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_lint_prompts` | `agstudio lint` | Lint every shot's keyframe and video prompt exactly as it would be sent (no cost). |
+| `studio_storyboard_generate` | `agstudio storyboard generate` | Make chained start keyframes shot by shot (lane K calls Nano Banana; F and H write a hand-off). |
+| `studio_check_keyframes` | `agstudio keyframes` | Gate 2A: judge face, wardrobe, product, location and style on each shot's start keyframe. |
+| `studio_storyboard_approve` | `agstudio storyboard approve` | Approve keyframes that passed Gate 2A. A human override needs shot ids and a note. |
+| `studio_keyframe_register` | `agstudio keyframe register` | Record a keyframe image that came back from Flow or intake as this shot's candidate. |
+| `studio_shot_generate` | `agstudio shot generate` | Animate one shot from its approved keyframe (draft 360p by default; --no-draft for 720p). |
+| `studio_shot_reshoot` | `agstudio shot reshoot` | Make another take with the reason as a fix note. After 2 automatic reshoots: needs_human. |
+| `studio_take_register` | `agstudio take register` | Run the take checks on a clip that came back from Flow or intake and record it. |
+| `studio_take_choose` | `agstudio take choose` | Choose a take for a shot. A take that failed its checks needs override_human and a note. |
+| `studio_extract_last_frame` | `agstudio bridge` | Save the chosen take's last frame as keyframes/<shot>_last.png (a start frame for the next shot). |
+| `studio_render_ken_burns` | `agstudio ken-burns` | Render Ken Burns motion (slow push or pull, pan, drift) for approved keyframes at 24, 30 or 60 fps. |
+
+### Google Flow (lane F)
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_flow_generate` | `agstudio flow generate` | Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate. |
+| `studio_flow_download` | `agstudio flow download` | Download the finished Flow clip (720p original, or 360p draft; never the 4K upscale) and verify it into the project. |
+
+### Stages and automation
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_stage_next` | `agstudio stage next` | Say, in plain language, what the agent should do next and which stages wait for a human. |
+| `studio_stage_approve` | `agstudio stage approve` | A human approves one stage (for example cast, storyboard_approval or final_cut). |
+| `studio_stage_mode` | `agstudio stage mode` | Choose how much the human approves: director (everything), producer (cast, storyboard, final) or auto. |
+| `studio_continue` | `agstudio continue` | Run the next paid Lane K steps that need no person (keyframes, then shots), one at a time, then stop cleanly. |
+| `studio_progress` | `agstudio progress` | Say what is running right now, how far along it is and when it last reported (no more 'is it stuck?'). |
+
+### Cuts, review and delivery
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_cut_rough` | `agstudio cut rough` | Assemble every verified clip in story order into the next rough cut (cuts/rough_vN.mp4). |
+| `studio_cut_director` | `agstudio cut director` | Make the director cut: choose clip order, trims (JSON {id: {in, out}}) and takes (JSON {id: take_id}). |
+| `studio_cut_final` | `agstudio cut final` | Run the gates, then mix and write the final cut. Opt-in: luma_match (picture) and jl_cuts (J/L audio overlaps). |
+| `studio_review_page` | `agstudio review-page` | Write review/index.html: storyboard, takes, gate scores, cost and copy-paste approve/reshoot commands. |
+| `studio_package_youtube` | `agstudio package youtube` | Build package/thumbnail.jpg (1280x720) and package/youtube.json (title, chapters, tags, placeholders). |
+| `studio_export_preset` | `agstudio export preset` | Re-frame a video to youtube_16x9, shorts_9x16 or instagram_4x5 (H.264 High, AAC 48 kHz, no loudness change). |
+
 
 ## CLI commands
 
