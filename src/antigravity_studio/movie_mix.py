@@ -277,10 +277,13 @@ def movie_mix(
             issues.append(f"Master is {probe.get('duration_sec')}s; expected {total}s (shots + {tail}s tail).")
         if manifest["resolution"] != f"{probe.get('width')}x{probe.get('height')}":
             issues.append(f"Master is {probe.get('width')}x{probe.get('height')}, manifest says {manifest['resolution']}.")
-        if abs(float(loud["integrated_lufs"]) - lufs) > 1.0:
-            issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {lufs} +/- 1.")
-        if float(loud["true_peak_dbtp"]) > max_tp + 0.5:
-            issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above {max_tp}.")
+        silent = bool(norm.get("silent"))
+        lufs_used = float(norm.get("target_lufs_used", lufs))
+        if not silent:
+            if abs(float(loud["integrated_lufs"]) - lufs_used) > 1.0:
+                issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {lufs_used} +/- 1.")
+            if float(loud["true_peak_dbtp"]) > max_tp + 0.5:
+                issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above {max_tp}.")
         speech_window = sum(float(s["duration_sec"]) for s, _ in timeline)
         if any(s.get("keep_native_audio", True) for s, _ in timeline) and mean_volume_db(
             out_path, duration=speech_window
@@ -301,7 +304,8 @@ def movie_mix(
             "fps": probe.get("fps"),
             "integrated_lufs": loud["integrated_lufs"],
             "true_peak_dbtp": loud["true_peak_dbtp"],
-            "target_lufs": lufs,
+            "target_lufs": lufs_used,
+            "silent_mix": silent,
             "dialogue_files": len(buses["dlg"]) - 1,
             "sfx_files": len(buses["sfx"]),
             "music_stems": len(buses["mus"]),
@@ -326,6 +330,7 @@ def movie_mix(
         "master_path": str(out_path.resolve()),
         "captions": captions,
         "metrics": metrics,
+        "warnings": list(norm.get("warnings", [])),
         "receipt": receipt,
         "gate7": {"passed": gate7["passed"], "summary": gate7["summary"], "issues": gate7["issues"]},
         "next_step": "Run `agstudio export-desktop` to package the master, captions, thumbnail and SEO sheet."

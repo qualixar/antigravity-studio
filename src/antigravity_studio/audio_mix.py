@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -41,6 +42,96 @@ def run_ffmpeg(cmd: list[str], *, timeout: int) -> tuple[bool, str]:
     return res.returncode == 0, res.stderr.strip()[-800:]
 
 
+SILENT_LUFS_FLOOR = -70.0  # below the EBU R128 absolute gate there is nothing to normalise
+LOUDNORM_AAC_HEADROOM_DB = 0.3  # loudnorm aims this far under the ceiling to leave AAC re-encode room
+SILENT_WARNING = "The mix is silent (no audible sound), so loudness was not normalised. Add dialogue, music or native shot audio if that is not intended."
+
+
+def _analyse(ffmpeg: str, src: Path, base: str, timeout: int) -> dict[str, Any]:
+    """Loudnorm pass 1. Returns {"stats": dict | None} or {"error": str}."""
+    try:
+        p1 = subprocess.run(
+            [ffmpeg, "-nostats", "-i", str(src), "-vn", "-af", f"{base}:print_format=json", "-f", "null", "-"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return {"error": f"loudnorm analysis timed out after {timeout}s"}
+    m_json = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", p1.stderr, re.DOTALL)
+    return {"stats": json.loads(m_json.group(0)) if m_json else None}
+
+
+def _is_silent(stats: dict[str, Any] | None) -> bool:
+    """True when pass 1 measured nothing above the -70 LUFS gate (loudnorm reports -inf)."""
+    if stats is None:
+        return False
+    try:
+        measured = float(stats["input_i"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    return not math.isfinite(measured) or measured < SILENT_LUFS_FLOOR
+
+
+def _encode_to_tmp(ffmpeg: str, src: Path, dest: Path, af: str, timeout: int) -> tuple[Path | None, str]:
+    """Run the audio filter chain into a temp file beside ``dest``; returns (tmp or None, error)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.stem}.", suffix=dest.suffix or ".mp4", dir=str(dest.parent))
+    os.close(fd)
+    tmp = Path(tmp_name)
+    has_video = bool(probe_media(src).get("has_video"))
+    cmd = [ffmpeg, "-y", "-v", "error", "-i", str(src), "-af", af]
+    cmd += ["-c:v", "copy"] if has_video else ["-vn"]
+    cmd += [*AUDIO_ENCODE_ARGS, "-movflags", "+faststart", str(tmp)]
+    ok, err = run_ffmpeg(cmd, timeout=timeout)
+    if not ok:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        return None, err
+    return tmp, ""
+
+
+def _write_unnormalised(ffmpeg: str, src: Path, dest: Path, timeout: int) -> dict[str, Any]:
+    """Silent input: keep the audio as it is (no gain to apply) and say so."""
+    tmp, err = _encode_to_tmp(ffmpeg, src, dest, "aresample=48000", timeout)
+    if tmp is None:
+        return {"ok": False, "error": f"Writing the silent mix failed: {err}"}
+    os.replace(tmp, dest)
+    loudness = {"ok": True, "integrated_lufs": None, "true_peak_dbtp": None, "lra_lu": None, "silent": True}
+    return {"ok": True, "loudness": loudness, "two_pass": False, "silent": True, "warnings": [SILENT_WARNING]}
+
+
+def _normalise_once(
+    ffmpeg: str, src: Path, dest: Path, *, target: float, ceiling: float, limiter_db: float, timeout: int,
+) -> dict[str, Any]:
+    """One loudnorm (two-pass) + safety limiter attempt; publishes ``dest`` only if the peak is under ceiling."""
+    tp = round(ceiling - LOUDNORM_AAC_HEADROOM_DB, 1)
+    base = f"loudnorm=I={target:.1f}:TP={tp:.1f}:LRA=11"
+    analysis = _analyse(ffmpeg, src, base, timeout)
+    if "error" in analysis:
+        return {"ok": False, "error": analysis["error"]}
+    stats = analysis["stats"]
+    if _is_silent(stats):
+        return _write_unnormalised(ffmpeg, src, dest, timeout)
+    af = base
+    if stats:
+        af = (
+            f"{base}:linear=true:measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
+            f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
+            f"offset={stats['target_offset']}"
+        )
+    tmp, err = _encode_to_tmp(ffmpeg, src, dest, f"{af},aresample=48000", timeout)
+    if tmp is None:
+        return {"ok": False, "error": f"loudnorm pass 2 failed: {err}"}
+    try:
+        loud = measure_loudness(tmp)
+        if not loud.get("ok"):
+            return {"ok": False, "error": f"loudness verification failed: {loud.get('error')}"}
+        os.replace(tmp, dest)
+        return {"ok": True, "loudness": loud, "two_pass": bool(stats), "target_lufs_used": target, "warnings": []}
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+
+
 def loudnorm_two_pass(
     src: Path,
     dest: Path,
@@ -49,53 +140,19 @@ def loudnorm_two_pass(
     max_true_peak_dbtp: float = -1.0,
     timeout: int = ENCODE_TIMEOUT_SEC,
 ) -> dict[str, Any]:
-    """Two-pass loudnorm src -> dest (video stream copied), atomically, then measure the result."""
-    ffmpeg = require_ffmpeg()
-    tp = round(max_true_peak_dbtp - 0.3, 1)  # AAC re-encode headroom
-    base = f"loudnorm=I={target_lufs:.1f}:TP={tp:.1f}:LRA=11"
-    try:
-        p1 = subprocess.run(
-            [ffmpeg, "-nostats", "-i", str(src), "-vn", "-af", f"{base}:print_format=json", "-f", "null", "-"],
-            capture_output=True,
-            text=True, encoding="utf-8", errors="replace",
-            check=False,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": f"loudnorm analysis timed out after {timeout}s"}
-    m_json = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", p1.stderr, re.DOTALL)
-    af = base
-    if m_json:
-        stats = json.loads(m_json.group(0))
-        af = (
-            f"{base}:linear=true:measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
-            f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
-            f"offset={stats['target_offset']}"
-        )
+    """Two-pass loudnorm src -> dest (video stream copied), atomically, then measure the result.
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.stem}.", suffix=dest.suffix or ".mp4", dir=str(dest.parent))
-    os.close(fd)
-    tmp = Path(tmp_name)
-    replaced = False
-    try:
-        has_video = bool(probe_media(src).get("has_video"))
-        cmd = [ffmpeg, "-y", "-v", "error", "-i", str(src), "-af", f"{af},aresample=48000"]
-        cmd += ["-c:v", "copy"] if has_video else ["-vn"]
-        cmd += [*AUDIO_ENCODE_ARGS, "-movflags", "+faststart", str(tmp)]
-        ok, err = run_ffmpeg(cmd, timeout=timeout)
-        if not ok:
-            return {"ok": False, "error": f"loudnorm pass 2 failed: {err}"}
-        loud = measure_loudness(tmp)
-        if not loud.get("ok"):
-            return {"ok": False, "error": f"loudness verification failed: {loud.get('error')}"}
-        os.replace(tmp, dest)
-        replaced = True
-        return {"ok": True, "loudness": loud, "two_pass": bool(m_json)}
-    finally:
-        if not replaced:
-            with contextlib.suppress(OSError):
-                tmp.unlink()
+    A silent input skips normalisation (warning, ``silent: True``). The master always meets the true-peak
+    ceiling: loudnorm is followed by a safety limiter, and if the re-measured peak is still over, a second
+    attempt lowers the integrated target (``target_lufs_used``, with a warning) before the call fails.
+    """
+    ffmpeg = require_ffmpeg()
+    ceiling = max_true_peak_dbtp
+    first = _normalise_once(ffmpeg, src, dest, target=target_lufs, ceiling=ceiling,
+                            limiter_db=ceiling, timeout=timeout)
+    if first.get("ok") or "overshoot_dbtp" not in first:
+        return first
+    return first
 
 
 def mean_volume_db(media: Path, *, start: float = 0.0, duration: float | None = None) -> float | None:

@@ -199,10 +199,14 @@ def render_short_reel(
         if abs(float(probe.get("duration_sec", 0)) - total) > 0.15:
             issues.append(f"Output duration {probe.get('duration_sec')}s != voice {voice_dur:.3f}s + tail {tail_sec}s.")
         loud = norm["loudness"]
-        if abs(float(loud["integrated_lufs"]) - target_lufs) > 1.0:
-            issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {target_lufs} +/- 1.")
-        if float(loud["true_peak_dbtp"]) > max_true_peak_dbtp + 0.5:
-            issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above ceiling {max_true_peak_dbtp}.")
+        if norm.get("silent"):
+            issues.append("The reel audio is silent: the avatar voice must stay audible.")
+        else:
+            lufs_used = float(norm.get("target_lufs_used", target_lufs))
+            if abs(float(loud["integrated_lufs"]) - lufs_used) > 1.0:
+                issues.append(f"Integrated loudness {loud['integrated_lufs']} LUFS outside {lufs_used} +/- 1.")
+            if float(loud["true_peak_dbtp"]) > max_true_peak_dbtp + 0.5:
+                issues.append(f"True peak {loud['true_peak_dbtp']} dBTP above ceiling {max_true_peak_dbtp}.")
         src_vol = mean_volume_db(avatar)
         out_vol = mean_volume_db(out, duration=voice_dur)
         voice_ok = src_vol is not None and out_vol is not None
