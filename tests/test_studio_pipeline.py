@@ -38,6 +38,7 @@ from antigravity_studio.state import (
     shot_drift_passed,
     summarize_status,
 )
+from antigravity_studio.tool_registry import load_all
 from tests.helpers import (
     FFMPEG,
     make_rich_motion_clip,
@@ -204,7 +205,7 @@ def test_live_mcp_stdio_exchange(tmp_path: Path) -> None:
             await session.initialize()
             tools = await session.list_tools()
             tool_names = {t.name for t in tools.tools}
-            assert len(tools.tools) == 23
+            assert len(tools.tools) == 23 + len(load_all())  # 23 hand-written + registry tools
             assert {"studio_review_step", "studio_set_mode"}.issubset(tool_names)
 
             proj = tmp_path / "mcp_proj"

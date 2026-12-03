@@ -28,7 +28,10 @@ from typing import Any
 
 from antigravity_studio.errors import classify_exception, failure_payload
 
-TOOL_MODULES: tuple[str, ...] = ()
+TOOL_MODULES: tuple[str, ...] = (
+    "antigravity_studio.setup_wizard",
+    "antigravity_studio.maintenance",
+)
 _SCALARS = (str, int, float, bool)
 
 
