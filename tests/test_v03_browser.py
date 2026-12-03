@@ -67,7 +67,7 @@ def page():
 
 def name_of(el): return (el["attrs"].get("aria-label") or el["text"]).strip()
 def role_of(el):
-    roles = {"textarea": "textbox", "button": "button", "li": "listitem", "span": "menuitem", "input": "button"}
+    roles = {"textarea": "textbox", "button": "button", "li": "listitem", "span": "menuitem", "input": "button"}  # noqa: E501
     return el["attrs"].get("role") or roles.get(el["tag"], el["tag"])
 
 if cmd[0] == "open":
@@ -86,11 +86,11 @@ if cmd[0] == "snapshot":
         if nm and el["tag"] not in ("main", "menu", "p"):
             refs["e%d" % n] = {"role": role_of(el), "name": nm}
     for k in range(state["cards"]):
-        refs["e%d" % (9000 + k)] = {"role": "listitem", "name": "clip %d" % k}
+        refs["e%d" % (9000 + k)] = {"role": "button", "name": "Reuse prompt"}
     out({"origin": url, "refs": refs, "snapshot": "\n".join('- %s "%s" [ref=%s]' % (v["role"], v["name"], r) for r, v in refs.items())})
 if cmd[0] == "click":
     n = int(cmd[1][2:])
-    if n < len(p.els) and name_of(p.els[n]) == "Generate": state["cards"] += 1
+    if n < len(p.els) and name_of(p.els[n]) in ("Generate", "Start generation"): state["cards"] += 1
     out()
 if cmd[0] == "download":
     n = int(cmd[1][2:])
@@ -104,37 +104,40 @@ if cmd[0] == "wait" and os.environ.get("FAKE_AB_WAIT_FAIL"): out(ok=False, error
 out()
 '''
 
+_CONTROLS = """<button aria-label="Settings trigger">Video</button>
+<div role="radio" aria-label="videocam Video"></div><div role="radio" aria-label="chrome_extension Ingredients"></div>
+<div role="radio" aria-label="crop_16_9 16:9"></div><div role="radio" aria-label="crop_9_16 9:16"></div>
+<button aria-label="Select model family">Omni 1.2 Flash</button>
+<div role="menuitem" aria-label="Omni 1.2 Flash"></div><div role="menuitem" aria-label="Veo 3.1 - Lite"></div>
+<div role="radio" aria-label="720p"></div><div role="radio" aria-label="x1"></div>
+<div role="slider" aria-label="Length"></div>
+<button aria-label="Add ingredients to the prompt box">add</button><textarea aria-label="Search assets"></textarea>
+<div role="option" aria-label="Me Avatar"></div><button aria-label="Add to prompt">ok</button>"""
 PAGES = {
-    "normal": """<main><textarea aria-label="Prompt"></textarea><input type="file" aria-label="Add ingredient">
-<button>Model</button><span>veo-test</span><button>Aspect</button><span>16:9</span><button>Duration</button><span>8</span>
-<button>Generate</button><button>Download</button><menu><span>720p Original</span><span>360p</span><span>4K Upscaled</span></menu></main>""",
-    "only4k": """<main><textarea aria-label="Prompt"></textarea><button>Generate</button><button>Download</button>
-<menu><span>4K Upscaled</span></menu></main>""",
-    "nodownload": """<main><textarea aria-label="Prompt"></textarea><button>Generate</button><button>Download</button></main>""",
-    "nogen": '<main><textarea aria-label="Prompt"></textarea></main>',
+    "normal": "<main><textarea aria-label=\"What do you want to create?\"></textarea>" + _CONTROLS + """
+<input type="file" aria-label="Add ingredient"><button aria-label="Start generation">go</button><button aria-label="Download">dl</button>
+<menu><span>720p Original</span><span>360p</span><span>4K Upscaled</span></menu></main>""",
+    "only4k": """<main><textarea aria-label="What do you want to create?"></textarea><button aria-label="Start generation">go</button>
+<button aria-label="Download">dl</button><menu><span>4K Upscaled</span></menu></main>""",
+    "nodownload": """<main><textarea aria-label="What do you want to create?"></textarea><button aria-label="Start generation">go</button>
+<button aria-label="Download">dl</button></main>""",
+    "nogen": '<main><textarea aria-label="What do you want to create?"></textarea></main>',
+    "rendering": "<main><textarea aria-label=\"What do you want to create?\"></textarea><p>42%</p></main>",
     "captcha": "<main><p>Please solve this CAPTCHA to continue</p></main>",
     "signin": "<main><p>Choose an account</p></main>",
     "tooquick": "<main><p>You are requesting generations too quickly. Slow down.</p></main>",
 }
-SELECTORS = {
-    "schema_version": "1.0.0", "captured_on": "2026-12-03", "flow_ui_version": "fake", "flow_url": "https://flow.test/",
-    "selectors": {
-        "prompt_box": {"by": "role", "value": "textbox", "name": "Prompt"},
-        "generate_button": {"by": "role", "value": "button", "name": "Generate"},
-        "ingredient_input": {"by": "label", "value": "Add ingredient", "name": None},
-        "model_picker": {"by": "role", "value": "button", "name": "Model"},
-        "model_option": {"by": "text", "value": "{value}", "name": None},
-        "aspect_picker": {"by": "role", "value": "button", "name": "Aspect"},
-        "aspect_option": {"by": "text", "value": "{value}", "name": None},
-        "duration_picker": {"by": "role", "value": "button", "name": "Duration"},
-        "duration_option": {"by": "text", "value": "{value}", "name": None},
-        "result_card": {"by": "role", "value": "listitem", "name": None},
-        "download_button": {"by": "role", "value": "button", "name": "Download"},
-        "download_720p": {"by": "text", "value": "720p Original", "name": None},
-        "download_360p": {"by": "text", "value": "360p", "name": None},
-        "download_4k_upscaled": {"by": "text", "value": "4K Upscaled", "name": None},
-    },
-}
+SHIPPED = json.loads((Path(__file__).resolve().parents[1] / "src/antigravity_studio/browser/flow_selectors.json").read_text())
+UNCAPTURED = {**SHIPPED, "captured_on": None, "selectors": {k: None for k in SHIPPED["selectors"]}}
+WITH_FILE_INPUT = None  # set below, after SELECTORS
+SELECTORS = {**SHIPPED, "flow_url": "https://flow.test/", "flow_ui_version": "fake",
+             "selectors": {**SHIPPED["selectors"],
+                           "download_720p": {"by": "text", "value": "720p Original", "name": None},
+                           "download_360p": {"by": "text", "value": "360p", "name": None}}}
+
+
+WITH_FILE_INPUT = {**SELECTORS, "selectors": {**SELECTORS["selectors"],
+                                               "ingredient_input": {"by": "label", "value": "Add ingredient", "name": None}}}
 
 
 class Env(SimpleNamespace):
@@ -368,16 +371,22 @@ def test_ordinary_flow_text_is_not_a_challenge() -> None:
 # --------------------------------------------------------------------------- flow adapter
 
 
-def test_selectors_file_ships_uncaptured() -> None:
+def test_shipped_selectors_are_captured_and_complete() -> None:
     data = flow.load_selectors()
     status = flow.selectors_status(data)
-    assert data["captured_on"] is None and status["captured"] is False and "generate_button" in status["missing"]
-    assert all(v is None for v in data["selectors"].values())  # never ship guessed selectors as verified
-    with pytest.raises(StudioError, match="not been captured"):
-        flow.FlowAdapter(None, data).require_captured()  # type: ignore[arg-type]
-    out = flow.FlowAdapter(None, data).selftest()  # type: ignore[arg-type]
-    assert out["ready"] is False and out["status"] == "not_captured" and "not captured yet" in out["message"]
+    assert data["captured_on"] == "2026-12-03" and status == {"captured": True, "missing": []}
+    assert data["flow_url"] == "https://flow.google.com/" and data["in_progress_pattern"]
+    assert data["selectors"]["generate_button"]["name"] == "Start generation"
+    flow.FlowAdapter(None, data).require_captured()  # type: ignore[arg-type]
 
+
+def test_uncaptured_selectors_refuse_and_touch_nothing() -> None:
+    status = flow.selectors_status(UNCAPTURED)
+    assert status["captured"] is False and "generate_button" in status["missing"]
+    with pytest.raises(StudioError, match="not been captured"):
+        flow.FlowAdapter(None, UNCAPTURED).require_captured()  # type: ignore[arg-type]
+    out = flow.FlowAdapter(None, UNCAPTURED).selftest()  # type: ignore[arg-type]
+    assert out["ready"] is False and out["status"] == "not_captured" and "not captured yet" in out["message"]
 
 def test_load_selectors_rejects_garbage(tmp_path: Path) -> None:
     bad = tmp_path / "s.json"
@@ -390,21 +399,63 @@ def test_assisted_fill_then_wait_for_human(env: Env) -> None:
     fa = adapter(env)
     fa.require_captured()
     fa.open_project()
-    fa.set_model("veo-test")
-    fa.set_aspect("16:9")
-    fa.set_duration(8)
-    fa.attach_ingredients([])
-    fa.attach_ingredients([Path("/p/a.png"), Path("/p/b.png")])
+    fa.configure_video(model="Omni 1.2 Flash", aspect="16:9", seconds=8)
+    fa.add_library_ingredients(["Me Avatar"])
+    assert fa.attach_ingredients([]) == []
+    left = fa.attach_ingredients([Path("/p/a.png"), Path("/p/b.png")])
+    assert left == [Path("/p/a.png"), Path("/p/b.png")]  # no file input captured: the human drops them in
     fa.fill_prompt("A calm lake. Avoid: text.")
     out = fa.submit()
     assert out["waiting_for_human"] is True and out["focused"] is True and env.raised
     kinds = [c["cmd"][0] for c in env.calls()]
-    assert "upload" in kinds and "fill" in kinds and "eval" in kinds
+    assert "upload" not in kinds and "fill" in kinds and "eval" in kinds and "find" not in kinds
+    slider = [c["cmd"][1] for c in env.calls() if c["cmd"][0] == "eval" and "range" in c["cmd"][1]]
+    assert slider and "'5'" in slider[0] and "Length" in slider[0]  # 8 s = slider step 5 (3..15 s)
     clicks = [c for c in env.calls() if c["cmd"][0] == "click"]
-    assert len(clicks) == 6  # three pickers and three options; Generate was never clicked
+    # mode, reference mode, aspect, model picker + option, resolution, count, ingredient button + option + confirm
+    assert len(clicks) == 10  # and Start generation was never clicked
     assert not any(c["flags"].get("--input-mode") for c in env.calls())
     assert fa.result_count() == 0
+    with pytest.raises(StudioError, match="3 to 15 seconds"):
+        fa.set_duration(20)
 
+
+def test_rendering_card_is_not_a_result(env: Env) -> None:
+    fa = adapter(env)
+    fa.open_project()
+    env.goto("rendering")
+    assert fa.rendering() is True
+    env.goto("normal")
+    assert fa.rendering() is False
+
+
+def test_wait_for_result_ignores_a_card_that_is_still_rendering(env: Env) -> None:
+    clock = {"now": 0.0}
+
+    def sleep(sec: float) -> None:
+        clock["now"] += sec
+
+    fa = adapter(env, sleep=sleep, clock=lambda: clock["now"])
+    fa.open_project()
+    env.goto("rendering")
+    env.set_state(cards=1)
+    with pytest.raises(StudioError) as err:
+        fa.wait_for_result(0, timeout=20, poll=5)
+    assert err.value.failure.error_class is ErrorClass.RETRYABLE
+    env.goto("normal")
+    assert fa.wait_for_result(0, timeout=20, poll=5) == 1
+
+
+def test_direct_download_with_shipped_selectors(env: Env) -> None:
+    shipped = {**SELECTORS, "selectors": {**SELECTORS["selectors"], "download_720p": None, "download_360p": None}}
+    fa = flow.FlowAdapter(env.browser(), shipped)
+    fa.open_project()
+    dest = fa.download_original(env.dir / "out" / "clip.mp4")
+    assert dest.is_file() and dest.stat().st_size > 0
+    downloads = [c["cmd"] for c in env.calls() if c["cmd"][0] == "download"]
+    assert len(downloads) == 1
+    with pytest.raises(StudioError, match="only the original"):
+        fa.download_original(env.dir / "out" / "d.mp4", "360p")
 
 def test_auto_submit_is_human_paced_and_one_at_a_time(env: Env) -> None:
     clock = {"now": 1000.0}
@@ -544,12 +595,12 @@ def test_setup_and_selftest_tools(tool_env: Env, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv(ab.BINARY_ENV, str(tool_env.binary))
     tool_env.set_state(url="https://flow.test/")
     assert tools.studio_browser_selftest()["ready"] is True
-    monkeypatch.setattr(tools, "load_selectors", flow.load_selectors)
+    monkeypatch.setattr(tools, "load_selectors", lambda: UNCAPTURED)
     assert tools.studio_browser_selftest()["status"] == "not_captured"
 
 
 def test_flow_tools_refuse_until_selectors_are_captured(tool_env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tools, "load_selectors", flow.load_selectors)
+    monkeypatch.setattr(tools, "load_selectors", lambda: UNCAPTURED)
     for call in (lambda: tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_06"),
                  lambda: tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")):
         with pytest.raises(StudioError, match="not been captured"):
@@ -559,11 +610,12 @@ def test_flow_tools_refuse_until_selectors_are_captured(tool_env: Env, monkeypat
 
 def test_flow_generate_assisted_then_download_hands_file_to_intake(tool_env: Env) -> None:
     res = tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_06")
-    assert res["status"] == "waiting_for_human" and res["ingredients"] == 2 and res["excluded_refs"] == []
+    assert res["status"] == "waiting_for_human" and res["ingredients"] == 0 and res["excluded_refs"] == []
+    assert len(res["drop_by_hand"]) == 2 and "Drop these reference images" in res["next_step"]
+    assert res["settings"] == {"model": "Omni 1.2 Flash", "duration_sec": 8, "aspect": "16:9", "resolution": "720p", "count": 1}
     fills = [c["cmd"] for c in tool_env.calls() if c["cmd"][0] == "fill"]
     assert "Avoid:" in fills[0][2] and "RUDRA" in fills[0][2].upper()  # identity block + the linted prompt
-    uploads = [c["cmd"] for c in tool_env.calls() if c["cmd"][0] == "upload"]
-    assert len(uploads[0]) == 4 and all(p.endswith(".png") for p in uploads[0][2:])
+    assert not [c for c in tool_env.calls() if c["cmd"][0] == "upload"]
     assert not [c for c in tool_env.calls() if c["flags"].get("--input-mode")]
 
     tool_env.set_state(cards=1)  # the human pressed Generate; the clip finished
@@ -587,7 +639,12 @@ def test_flow_generate_guards(tool_env: Env, monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(StudioError, match="assisted mode"):
         tools.studio_flow_generate(project_dir=project, shot_id="shot_07", auto_submit=True)
     monkeypatch.setattr(lanes, "load_config", lambda *a, **k: lanes.LaneConfig(lane_f_mode="auto_submit"))
+    with pytest.raises(StudioError, match="dropped into Flow by hand"):
+        tools.studio_flow_generate(project_dir=project, shot_id="shot_07", auto_submit=True)
+    monkeypatch.setattr(tools, "load_selectors", lambda: WITH_FILE_INPUT)
     fixed = tools.studio_flow_generate(project_dir=project, shot_id="shot_07", auto_submit=True)
+    uploads = [c["cmd"] for c in tool_env.calls() if c["cmd"][0] == "upload"]
+    assert uploads and all(p.endswith(".png") for p in uploads[0][2:])
     assert fixed["status"] == "submitted" and fixed["submit"]["submitted"] is True
     gen = [c for c in tool_env.calls() if c["cmd"][0] == "click" and c["flags"].get("--input-mode") == "human"]
     assert len(gen) == 1
@@ -601,4 +658,4 @@ def test_flow_generate_guards(tool_env: Env, monkeypatch: pytest.MonkeyPatch) ->
 def test_flow_generate_reports_unapproved_refs(tool_env: Env) -> None:
     (tool_env.project / "cast" / "rudra_master.png").write_bytes(b"changed")
     res = tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_06")
-    assert res["ingredients"] == 1 and any(e["owner"] == "rudra" for e in res["excluded_refs"])
+    assert len(res["drop_by_hand"]) == 1 and any(e["owner"] == "rudra" for e in res["excluded_refs"])

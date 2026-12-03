@@ -10,6 +10,7 @@ costs credits.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
 from importlib import resources
@@ -26,8 +27,9 @@ MIN_SUBMIT_SPACING_SEC = 20.0
 LAST_SUBMIT_FILE = "flow-last-submit.json"
 QUALITIES = {"720p": "download_720p", "360p": "download_360p"}
 # Controls that are on screen as soon as a Flow project opens; the rest only appear after a clip exists.
-ALWAYS_PRESENT = ("prompt_box", "generate_button", "ingredient_input", "model_picker", "aspect_picker", "duration_picker")
-REQUIRED = ("prompt_box", "generate_button", "result_card", "download_button", "download_720p")
+ALWAYS_PRESENT = ("prompt_box", "generate_button", "ingredient_button", "settings_trigger")
+REQUIRED = ("prompt_box", "generate_button", "settings_trigger", "model_option", "aspect_option", "result_card",
+            "download_button")
 
 
 def selectors_not_captured() -> StudioError:
@@ -109,9 +111,27 @@ class FlowAdapter:
         self.browser.open(url or str(self.data.get("flow_url", "")))
         self.browser.guard("open")
 
+    def _has(self, name: str) -> bool:
+        return bool(self.data["selectors"].get(name))
+
+    def _ensure_settings(self) -> None:
+        """Flow keeps mode, aspect, model, resolution, length and count in one popover behind a trigger."""
+        if self._has("settings_trigger") and not self.present("model_picker"):
+            self.browser.click(self.resolve("settings_trigger"))
+
     def _choose(self, picker: str, option: str, value: str) -> None:
-        self.browser.click(self.resolve(picker))
+        self._ensure_settings()
+        if self._has(picker):
+            self.browser.click(self.resolve(picker))
         self.browser.click(self.resolve(option, value=value))
+
+    def set_mode(self, mode: str = "Video") -> None:
+        """Image or Video generation."""
+        self._choose("mode_picker", "mode_option", mode)
+
+    def set_reference_mode(self, mode: str = "Ingredients") -> None:
+        """Ingredients (reference images) or Frames (start/end frames)."""
+        self._choose("reference_mode_picker", "reference_mode_option", mode)
 
     def set_model(self, model: str) -> None:
         self._choose("model_picker", "model_option", model)
@@ -119,12 +139,66 @@ class FlowAdapter:
     def set_aspect(self, aspect: str) -> None:
         self._choose("aspect_picker", "aspect_option", aspect)
 
-    def set_duration(self, seconds: int) -> None:
-        self._choose("duration_picker", "duration_option", str(seconds))
+    def set_resolution(self, resolution: str = "720p") -> None:
+        self._choose("resolution_picker", "resolution_option", resolution)
 
-    def attach_ingredients(self, paths: list[Path]) -> None:
-        if paths:
-            self.browser.upload(self.resolve("ingredient_input"), list(paths))
+    def set_count(self, count: int = 1) -> None:
+        self._choose("count_picker", "count_option", f"x{int(count)}")
+
+    def set_duration(self, seconds: int) -> None:
+        """Flow's length control is a range slider (verified 3 Dec: 0..12 = 3..15 s); older pages used options."""
+        spec = self._locator("duration_slider")
+        if spec is None:
+            self._choose("duration_picker", "duration_option", str(seconds))
+            return
+        low, high = int(spec.get("min_seconds", 3)), int(spec.get("max_seconds", 15))
+        if not low <= int(seconds) <= high:
+            raise StudioError(StudioFailure(
+                ErrorClass.FIX_INPUT, "flow_duration_out_of_range", f"Flow clips are {low} to {high} seconds; {seconds} was asked for.",
+                f"Pick a length between {low} and {high} seconds.", {"kind": "edit_input", "field": "duration_sec"}))
+        self._ensure_settings()
+        label = json.dumps(str(spec["name"]))
+        script = (
+            "(()=>{const s=document.querySelector('input[type=range][aria-label='+JSON.stringify(" + label + ")+']');"
+            "if(!s)return false;const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
+            f"set.call(s,'{int(seconds) - low}');s.dispatchEvent(new Event('input',{{bubbles:true}}));"
+            "s.dispatchEvent(new Event('change',{bubbles:true}));return true})()"
+        )
+        reply = self.browser.evaluate(script)
+        if not bool(reply.get("result", reply) if isinstance(reply, dict) else reply):
+            raise ui_page_changed(["duration_slider"])
+
+    def configure_video(self, *, model: str, aspect: str, seconds: int, resolution: str = "720p") -> None:
+        """Every generation setting Flow needs for one clip, using only captured locators."""
+        self.set_mode("Video")
+        if self._has("reference_mode_option"):
+            self.set_reference_mode("Ingredients")
+        self.set_aspect(aspect)
+        self.set_model(model)
+        if self._has("resolution_option"):
+            self.set_resolution(resolution)
+        self.set_duration(seconds)
+        if self._has("count_option"):
+            self.set_count(1)  # one take per submit: never spend credits on extra variants silently
+
+    def add_library_ingredients(self, names: list[str]) -> None:
+        """Pin assets already in the Flow library (for example a saved avatar) to the prompt."""
+        for asset in names:
+            self.browser.click(self.resolve("ingredient_button"))
+            if self._has("ingredient_search"):
+                self.browser.fill(self.resolve("ingredient_search"), asset)
+            self.browser.click(self.resolve("ingredient_option", value=asset))
+            if self._has("ingredient_confirm") and self.present("ingredient_confirm"):
+                self.browser.click(self.resolve("ingredient_confirm"))
+
+    def attach_ingredients(self, paths: list[Path]) -> list[Path]:
+        """Upload reference files when Flow exposes a file input; returns the files left for the human to drop in."""
+        if not paths:
+            return []
+        if not self._has("ingredient_input"):
+            return list(paths)  # Flow's uploader opens a system file dialog: assisted mode hands these over
+        self.browser.upload(self.resolve("ingredient_input"), list(paths))
+        return []
 
     def fill_prompt(self, text: str) -> None:
         """Type the prompt. The caller passes the prompt that already passed the Gate 1B lint."""
@@ -179,13 +253,18 @@ class FlowAdapter:
     def result_count(self) -> int:
         return count_of(self._find("result_card")) if self.present("result_card") else 0
 
+    def rendering(self) -> bool:
+        """True while Flow still shows a progress percentage on a card (cards get buttons before they finish)."""
+        pattern = self.data.get("in_progress_pattern")
+        return bool(pattern) and re.search(str(pattern), self.browser.get_text()) is not None
+
     def wait_for_result(self, baseline: int = 0, *, timeout: float = 600.0, poll: float = 5.0) -> int:
         """Poll until there are more result cards than ``baseline``; RETRYABLE on timeout."""
         start = self._clock()
         while True:
             self.browser.guard("waiting")
             now = self.result_count()
-            if now > baseline:
+            if now > baseline and not self.rendering():
                 return now
             if self._clock() - start >= timeout:
                 raise StudioError(StudioFailure(
@@ -201,8 +280,17 @@ class FlowAdapter:
                 ErrorClass.FIX_INPUT, "flow_quality_blocked",
                 f"'{quality}' is not allowed: only 720p originals and 360p drafts are downloaded (4K upscaling costs credits).",
                 "Use quality 720p or 360p.", {"kind": "edit_input", "field": "quality"}))
-        self.browser.click(self.resolve("download_button"))
         option = QUALITIES[quality]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not self._has(option):
+            # Live Flow (3 Dec 2026): Download saves the generated original directly, with no quality menu.
+            if quality != "720p":
+                raise StudioError(StudioFailure(
+                    ErrorClass.FIX_INPUT, "flow_quality_unavailable", f"This Flow page offers no {quality} download, only the original.",
+                    "Use quality 720p (the original).", {"kind": "edit_input", "field": "quality"}))
+            self.browser.download(self.resolve("download_button"), dest)
+            return self._check_download(dest)
+        self.browser.click(self.resolve("download_button"))
         if not self.present(option):
             if self.present("download_4k_upscaled"):
                 raise StudioError(StudioFailure(
@@ -210,8 +298,10 @@ class FlowAdapter:
                     f"Flow only offers the 4K upscaled download here, not the {quality} original; the studio blocked it because it costs credits.",
                     "Wait for the original to finish rendering, or download it by hand.", {"kind": "human", "reason": "upscale_credits"}))
             raise ui_page_changed([option])
-        dest.parent.mkdir(parents=True, exist_ok=True)
         self.browser.download(self.resolve(option), dest)
+        return self._check_download(dest)
+
+    def _check_download(self, dest: Path) -> Path:
         if not dest.is_file() or dest.stat().st_size == 0:
             raise StudioError(StudioFailure(
                 ErrorClass.RETRYABLE, "flow_download_empty", "The download did not produce a file.",

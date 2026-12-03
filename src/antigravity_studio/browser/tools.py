@@ -16,6 +16,7 @@ from antigravity_studio.tool_registry import studio_tool
 INCOMING_REL = "assets/incoming"
 EVIDENCE_REL = "verification/browser"
 RESULT_WAIT_SEC = 30.0
+DEFAULT_FLOW_MODEL = "Omni 1.2 Flash"  # Flow's video default from 5 Dec 2026 (Omni 1.1 and Veo 3.1 Fast/Quality retire)
 
 
 def _fix(code: str, message: str, action: str) -> StudioError:
@@ -74,8 +75,11 @@ def _shot_prompt(project_dir: Path, shot_id: str) -> tuple[str, dict[str, Any]]:
 
 
 @studio_tool("studio_flow_generate", ("flow", "generate"))
-def studio_flow_generate(*, project_dir: str, shot_id: str, auto_submit: bool = False) -> dict[str, Any]:
-    """Fill Flow for one shot (prompt + approved reference images). Assisted by default: you press Generate."""
+def studio_flow_generate(
+    *, project_dir: str, shot_id: str, auto_submit: bool = False, flow_assets: list[str] | None = None,
+    model: str = DEFAULT_FLOW_MODEL, duration_sec: int = 8, aspect: str = "16:9",
+) -> dict[str, Any]:
+    """Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate."""
     root = Path(project_dir).expanduser()
     selectors = load_selectors()
     FlowAdapter(None, selectors).require_captured()  # type: ignore[arg-type]
@@ -93,14 +97,23 @@ def studio_flow_generate(*, project_dir: str, shot_id: str, auto_submit: bool = 
     browser, _info = _attach(root)
     flow = FlowAdapter(browser, selectors)
     flow.open_project()
-    flow.attach_ingredients(files)
+    flow.configure_video(model=model, aspect=aspect, seconds=duration_sec)
+    flow.add_library_ingredients(list(flow_assets or []))
+    left = flow.attach_ingredients(files)
+    if left and auto_submit:
+        raise _fix("ingredients_need_human", f"{len(left)} reference image(s) must be dropped into Flow by hand first.",
+                   "Run without auto_submit, drop the listed images into the Flow prompt, then press Generate.")
     flow.fill_prompt(text)
     outcome = flow.submit(auto_submit=auto_submit)
     status = "waiting_for_human" if outcome["waiting_for_human"] else "submitted"
-    return {"ok": True, "status": status, "shot_id": shot_id, "ingredients": len(files), "excluded_refs": refs["excluded"],
-            "submit": outcome,
-            "next_step": "Press Generate in Chrome, then run flow download." if status == "waiting_for_human"
-            else "Wait for the clip, then run flow download."}
+    drop = [str(p.relative_to(root)) if p.is_relative_to(root) else str(p) for p in left]
+    steps = (f"Drop these reference images into the Flow prompt: {', '.join(drop)}. " if drop else "") + (
+        "Press Generate in Chrome, then run flow download." if status == "waiting_for_human"
+        else "Wait for the clip, then run flow download.")
+    return {"ok": True, "status": status, "shot_id": shot_id, "ingredients": len(files) - len(left),
+            "flow_assets": list(flow_assets or []), "drop_by_hand": drop, "excluded_refs": refs["excluded"],
+            "settings": {"model": model, "duration_sec": duration_sec, "aspect": aspect, "resolution": "720p", "count": 1},
+            "submit": outcome, "next_step": steps}
 
 
 @studio_tool("studio_flow_download", ("flow", "download"))
