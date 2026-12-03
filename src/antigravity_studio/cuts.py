@@ -165,7 +165,7 @@ def _make_final(project_dir: Path, *, luma_match: bool, jl_cuts: bool) -> dict[s
 
     with project_lock(project_dir):
         manifest = vault.load_manifest(project_dir)
-        gates = manifest_router.verify_all(project_dir)
+        gates = manifest_router.verify_all(project_dir, require_final_cut=False)  # the cut is made after this check
         if not gates.get("overall_pass"):
             return {"ok": False, "error": "A gate failed, so no final cut was made.", "gates": gates["gates"]}
         edl = manifest["cuts"].get("edl") or None

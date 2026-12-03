@@ -159,3 +159,59 @@ def test_take_face_identity_gate_shows_as_face():
 
     gates = project_view.judgements_of({"gates": {"face_identity": {"status": "PASS", "score": 0.8}}})
     assert [g["dimension"] for g in gates] == ["face"]
+
+
+# --------------------------------------------------------------------------- 16: verify, choose_take, bridge
+
+
+def test_verify_all_does_not_pass_without_a_final_cut(tmp_path: Path):
+    from antigravity_studio import cuts, manifest_router
+    from tests.test_v02_movie import _build_project
+
+    _build_project(tmp_path)
+    before = manifest_router.verify_all(tmp_path)
+    assert before["overall_pass"] is False
+    gate = next(g for g in before["gates"] if g["gate_id"] == "gate_8_final_cut")
+    assert gate["passed"] is False and "no final cut yet" in gate["summary"].lower()
+    assert all(g["passed"] for g in before["gates"] if g["gate_id"] != "gate_8_final_cut")
+    final = cuts.studio_cut_final(project_dir=str(tmp_path))  # the pre-mix check must not need a cut that is not made
+    assert final["ok"], final
+    after = manifest_router.verify_all(tmp_path)
+    assert after["overall_pass"] is True and any(g["gate_id"] == "gate_8_final_cut" for g in after["gates"])
+    assert not any(g["gate_id"] == "gate_8_final_cut" for g in manifest_router.verify_all(
+        tmp_path, require_final_cut=False)["gates"])
+
+
+def test_choose_take_receipts_a_take_saved_at_the_output_path(tmp_path: Path):
+    from antigravity_studio import vault
+    from antigravity_studio.state import artifact_valid_on_disk, load_state
+    from tests.helpers import make_rich_motion_clip
+    from tests.test_v02_movie import _build_project
+
+    _build_project(tmp_path)
+    shot = vault.load_manifest(tmp_path)["shots"][0]
+    out = shot["output_path"]
+    make_rich_motion_clip(tmp_path / out, duration=2.2, freq=999)  # a new take written straight onto the output
+    assert not artifact_valid_on_disk(tmp_path, load_state(tmp_path), shot["id"], out)
+    vault.record_take(tmp_path, shot["id"], {"id": "t9", "path": out, "lane": "K"})
+    vault.choose_take(tmp_path, shot["id"], "t9")
+    assert artifact_valid_on_disk(tmp_path, load_state(tmp_path), shot["id"], out)
+
+
+def test_bridge_records_a_state_receipt(monkeypatch, tmp_path: Path):
+    from antigravity_studio import vault as real_vault
+    from antigravity_studio.state import load_state
+    from tests.helpers import make_rich_motion_clip
+
+    mod = install_vault(monkeypatch)
+    root = make_project(tmp_path, shots=1)
+    make_rich_motion_clip(root / "shots/s01_t1.mp4", duration=2.0, width=160, height=90)
+    mod.record_take(root, "s01", {"id": "t1", "path": "shots/s01_t1.mp4", "lane": "K", "chosen": True})
+    done = shots.bridge(root, "s01")
+    aid, rel = mod.registered[-1]["artifact_id"], mod.registered[-1]["rel"]
+    assert (aid, rel, mod.registered[-1]["stage"]) == ("bridge_s01", done["path"], "frame_bridge")
+    assert (root / done["receipt"]).is_file()  # the older receipt file stays for readers of it
+    monkeypatch.undo()
+    real = real_vault.register_image(root, done["path"], artifact_id="bridge_s01", stage="frame_bridge")
+    assert real["stage"] == "frame_bridge"
+    assert real_vault.image_verified(root, load_state(root), done["path"]) == (True, "")

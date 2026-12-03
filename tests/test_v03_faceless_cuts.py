@@ -235,7 +235,8 @@ def test_movie_final_cut_with_director_takes_and_router(tmp_path: Path) -> None:
     assert (tmp_path / "shots" / "shot_06.mp4").read_bytes() == take.read_bytes()
 
     gates = run_all_gates(tmp_path)  # routed: movie projects no longer bypass the gates
-    assert gates["kind"] == "movie" and gates["overall_pass"]
+    assert gates["kind"] == "movie" and gates["overall_pass"] is False  # no final cut yet (review MEDIUM 16)
+    assert [g["gate_id"] for g in gates["gates"] if not g["passed"]] == ["gate_8_final_cut"]
     assert any(g["gate_id"] == "gate_2_cast_vault" for g in gates["gates"])
 
 
@@ -287,7 +288,9 @@ def test_router_invalid_and_faceless_paths(tmp_path: Path) -> None:
     assert ok["ok"] and "next_step" in ok  # faceless beats are stills with motion: no cast drift gate
     assert summarize_status(project)["kind"] == "faceless"
     gates = run_all_gates(project)
-    assert [g["passed"] for g in gates["gates"]] == [True, True, True] and gates["overall_pass"]
+    assert [g["passed"] for g in gates["gates"]] == [True, True, True, False] and not gates["overall_pass"]
+    assert cuts.make_final(project)["ok"]
+    assert run_all_gates(project)["overall_pass"]
     (project / "faceless.manifest.json").write_text("{broken")
     assert manifest_router.verify_all(project)["ok"] is False
     broken = tmp_path / "b"

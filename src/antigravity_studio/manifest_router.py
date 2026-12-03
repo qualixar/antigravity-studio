@@ -161,8 +161,24 @@ def _clips_gate(project_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
                  f"{len(items or []) - len(bad)}/{len(items or [])} clips verified.", bad)
 
 
-def verify_all(project_dir: Path, master_rel: str = "exports/master.mp4", **_: Any) -> dict[str, Any]:
-    """Gates for movie/faceless projects: manifest, receipts, (movie) cast drift, copyright. Fail-closed."""
+def _final_cut_gate(project_dir: Path, kind: str) -> dict[str, Any]:
+    try:
+        done = _is_done(project_dir, kind)
+    except (FileNotFoundError, ValueError, json.JSONDecodeError):
+        done = False
+    if done:
+        return _gate("gate_8_final_cut", "A final cut exists and is unchanged", True, "The final cut is verified.", [])
+    return _gate("gate_8_final_cut", "A final cut exists and is unchanged", False,
+                 "No final cut yet, so there is nothing to release.",
+                 ["no final cut yet (or it changed since it was made): run agstudio cut final"])
+
+
+def verify_all(project_dir: Path, master_rel: str = "exports/master.mp4", *, require_final_cut: bool = True,
+               **_: Any) -> dict[str, Any]:
+    """Gates for movie/faceless projects: manifest, receipts, (movie) cast drift, copyright, final cut. Fail-closed.
+
+    ``require_final_cut=False`` is for the check that runs just before the final cut is made.
+    """
     from antigravity_studio.movie import run_movie_cast_check
 
     del master_rel  # movie and faceless masters are tracked by derived receipts, not exports/master.mp4
@@ -181,5 +197,7 @@ def verify_all(project_dir: Path, master_rel: str = "exports/master.mp4", **_: A
     law = verify_copyright(project_dir)
     gates.append(_gate("gate_7_copyright_originality", "Copyright and originality", bool(law["passed"]),
                        str(law["summary"]), list(law["issues"])))
+    if require_final_cut:
+        gates.append(_final_cut_gate(project_dir, kind))
     return {"ok": True, "overall_pass": all(g["passed"] for g in gates), "kind": kind, "gates": gates,
             "checked_at": utc_now_iso()}
