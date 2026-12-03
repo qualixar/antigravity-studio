@@ -33,6 +33,7 @@ from antigravity_studio.state import (
     set_execution_mode,
     summarize_status,
 )
+from antigravity_studio.tool_registry import register_mcp
 
 mcp = MCPServer(
     "antigravity-studio",
@@ -326,6 +327,9 @@ def studio_movie_mix(
     """Stitch verified shots + character dialogue + SFX + sidechain-ducked Flow Music stems + visual tail;
     master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions."""
     return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel)
+
+
+register_mcp(mcp)  # v0.3+ registry tools: identical to their `agstudio ... --json` CLI commands
 
 
 def run_mcp_server() -> None:

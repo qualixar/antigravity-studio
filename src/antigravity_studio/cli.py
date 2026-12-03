@@ -35,6 +35,7 @@ from antigravity_studio.state import (
     set_execution_mode,
     summarize_status,
 )
+from antigravity_studio.tool_registry import add_cli_commands, run_cli_tool
 
 
 class _StructuredArgumentParser(argparse.ArgumentParser):
@@ -282,6 +283,7 @@ def build_parser() -> argparse.ArgumentParser:
     m_mix.add_argument("--output", default="exports/movie_master.mp4")
     m_mix.add_argument("--json", action="store_true", dest="as_json")
 
+    add_cli_commands(sub, set(sub.choices))  # v0.3+ registry tools (same functions as MCP)
     return parser
 
 
@@ -311,6 +313,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     as_json = bool(getattr(args, "as_json", False))
+
+    if getattr(args, "_studio_tool", None):
+        return _emit(run_cli_tool(args), as_json)
 
     try:
         if args.command == "doctor":
