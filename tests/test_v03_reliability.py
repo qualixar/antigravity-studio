@@ -93,7 +93,7 @@ def _cls(status: int, body: Any = None, headers: dict[str, str] | None = None) -
         (200, {"error": {"status": "RESOURCE_EXHAUSTED"}}, ErrorClass.RETRYABLE),
         (400, "Your prepayment credits are depleted. prepay required", ErrorClass.QUOTA),
         (400, "Please enable billing account", ErrorClass.QUOTA),
-        (400, {"error": {"status": "FAILED_PRECONDITION", "message": "x"}}, ErrorClass.QUOTA),
+        (400, {"error": {"status": "FAILED_PRECONDITION", "message": "x"}}, ErrorClass.FIX_INPUT),
         (400, {"error": {"status": "INVALID_ARGUMENT", "message": "bad"}}, ErrorClass.FIX_INPUT),
         (400, "API_KEY_INVALID", ErrorClass.AUTH),
         (401, None, ErrorClass.AUTH),
@@ -493,3 +493,19 @@ def test_mcp_studio_record_failure_matches_cli_helper(tmp_path: Path) -> None:
     assert expected["total_attempts"] == 2
     assert studio_record_failure(str(tmp_path), "shot_01", "third")["total_attempts"] == 3
     assert studio_record_failure(str(tmp_path), "BAD ID", "x")["ok"] is False
+
+
+def test_failed_precondition_region_is_policy_not_quota():
+    from antigravity_studio.errors import ErrorClass, classify_http
+    body = {"error": {"status": "FAILED_PRECONDITION", "message": "User location is not supported for the API use."}}
+    f = classify_http(400, body)
+    assert f.error_class is ErrorClass.POLICY and f.code == "region_unsupported"
+    assert f.fix["kind"] == "switch_lane"
+
+
+def test_failed_precondition_billing_is_quota_and_other_is_fix_input():
+    from antigravity_studio.errors import ErrorClass, classify_http
+    billing = classify_http(400, {"error": {"status": "FAILED_PRECONDITION", "message": "Billing account required (prepay)."}})
+    assert billing.error_class is ErrorClass.QUOTA
+    other = classify_http(400, {"error": {"status": "FAILED_PRECONDITION", "message": "Model not ready."}})
+    assert other.error_class is ErrorClass.FIX_INPUT

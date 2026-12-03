@@ -125,6 +125,7 @@ def challenge(detail: str = "") -> StudioFailure:
 
 _DAILY_RE = re.compile(r"daily|per day|perday|\brpd\b|exceeded for the day|spend limit")
 _BILLING_RE = re.compile(r"billing|prepay")
+_REGION_RE = re.compile(r"location is not supported|not (?:available|supported) in your (?:country|region)")
 _AUTH_RE = re.compile(r"permission_denied|api_key_invalid|unauthenticated")
 _POLICY_RE = re.compile(
     r"blockreason|finishreason\W+safety|prohibited_content|support code|\brai\b"
@@ -213,8 +214,18 @@ def classify_http(
         if _DAILY_RE.search(low):
             return _quota_failure(status, text, daily=True)
         return _retryable(status, "rate_limited", _retry_after(headers, low), text)
-    if (status == 400 and _BILLING_RE.search(low)) or "failed_precondition" in low:
+    if _REGION_RE.search(low):
+        return _simple(status, text, ErrorClass.POLICY, "region_unsupported",
+                       "Google does not offer this model in your country or region yet.",
+                       "Use another access lane (Google Flow or manual hand-off) for this step.",
+                       {"kind": "switch_lane", "reason": "region_unsupported"})
+    if _BILLING_RE.search(low) and (status == 400 or "failed_precondition" in low):
         return _quota_failure(status, text, daily=False)
+    if "failed_precondition" in low:
+        return _simple(status, text, ErrorClass.FIX_INPUT, "precondition_failed",
+                       "Google said this request cannot run in its current setup.",
+                       "Check the step's settings and inputs, then run it again.",
+                       {"kind": "edit_input"})
     if status in (401, 403) or _AUTH_RE.search(low):
         return _simple(status, text, ErrorClass.AUTH, "auth_failed",
                        "Google did not accept the studio's sign-in or API key.",
