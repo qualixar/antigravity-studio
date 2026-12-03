@@ -186,6 +186,11 @@ def _option_flow(stage: str, ctx: _Context) -> _Option:
         return _Option("F", False, "Google Flow does not do this step; it covers images, video and music.")
     if ctx.config.has_flow_subscription is False:
         return _Option("F", False, "You said you have no Google Flow subscription.")
+    if ctx.config.has_flow_subscription is None and ctx.flow_reachable is not True:
+        # Live E2E fix (3 Dec): an unknown subscription used to count as available, so every step quietly
+        # became a hand-off file. Flow is used only once the user says they have it (or its Chrome answers).
+        return _Option("F", False, "Flow is not set up yet: run agstudio browser setup, then "
+                                   "agstudio lanes configure --has-flow-subscription yes.")
     if ctx.flow_reachable is False:
         return _Option("F", False, "Chrome is not reachable on its debugging port, so Flow cannot be driven.",
                        transient=True)

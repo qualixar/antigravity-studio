@@ -245,7 +245,12 @@ def test_status_without_key_or_flow_info():
     status = lanes.lanes_status(DEFAULT, None, None, None)
     assert status["key"]["connected"] is False
     assert status["lanes"]["K"]["available"] is False and "connect" in status["lanes"]["K"]["reason"]
-    assert status["lanes"]["F"]["available"] is True and "not checked" in status["lanes"]["F"]["reason"]
+    # Live E2E fix: an unknown subscription is not "available" (it silently turned every step into a hand-off)
+    assert status["lanes"]["F"]["available"] is False and "browser setup" in status["lanes"]["F"]["reason"]
+    told = lanes.lanes_status(lanes.LaneConfig(has_flow_subscription=True), None, None, None)
+    assert told["lanes"]["F"]["available"] is True and "not checked" in told["lanes"]["F"]["reason"]
+    reachable = lanes.lanes_status(DEFAULT, None, None, True)
+    assert reachable["lanes"]["F"]["available"] is True
 
 
 def test_status_flow_unreachable_and_declined():

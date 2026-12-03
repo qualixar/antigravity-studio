@@ -313,8 +313,14 @@ def approve_storyboard(
         extra = {"human_override": {"note": note.strip()}} if override_human else {}
         update_shot_state(root, shot_id, keyframe_status="approved", **extra)
         approved.append(shot_id)
-    return {"ok": True, "approved": approved, "skipped": skipped,
-            "needs_attention": [s for s in skipped if s["reason"] != "no keyframe"]}
+    attention = [s for s in skipped if s["reason"] != "no keyframe"]
+    if not approved and attention:
+        # Live E2E fix (3 Dec): this used to answer ok with nothing approved, and agents only read "ok".
+        why = "; ".join(f"{s['shot_id']}: {s['reason']}" for s in attention)
+        raise fix_input("nothing_approved", f"No keyframe was approved ({why}).",
+                        "Fix or regenerate those keyframes, or approve them yourself with --override-human, "
+                        "--shot-ids and a --note saying why.")
+    return {"ok": True, "approved": approved, "skipped": skipped, "needs_attention": attention}
 
 
 def keyframe_is_approved(manifest_shot: dict[str, Any]) -> bool:

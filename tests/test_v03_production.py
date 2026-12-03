@@ -288,19 +288,25 @@ def test_gate_2a_input_errors(world):
 # --------------------------------------------------------------------------- approval
 
 
+def _refused(root, shot_ids=None) -> str:
+    """Live E2E fix: approving nothing because shots were refused is an error that names each reason."""
+    with pytest.raises(StudioError) as exc:
+        storyboard.approve_storyboard(root, shot_ids)
+    assert _code(exc) == "nothing_approved"
+    return exc.value.failure.message
+
+
 def test_approve_requires_a_fresh_gate_pass(world):
     root, _ = world
     _register(root)
     _register(root, sid="s02")
-    out = storyboard.approve_storyboard(root)
-    assert out["approved"] == [] and {s["shot_id"] for s in out["skipped"]} == {"s01", "s02"}
-    assert "Gate 2A has not been run" in out["skipped"][0]["reason"]
+    why = _refused(root)
+    assert "s01: Gate 2A has not been run" in why and "s02: Gate 2A has not been run" in why
     storyboard.check_keyframe(root, "s01")
     out = storyboard.approve_storyboard(root, ["s01"], note="ok")
     assert out["approved"] == ["s01"] and _shot(root, "s01")["keyframe"]["status"] == "approved"
     assert production_common.shot_state(root, "s01")["keyframe_status"] == "approved"
-    again = storyboard.approve_storyboard(root)  # already approved shots are left alone
-    assert again["approved"] == []
+    assert "s02" in _refused(root) and "s01" not in _refused(root)  # approved shots are left alone
 
 
 def test_approve_refuses_stale_failed_and_missing(world, monkeypatch):
@@ -308,14 +314,12 @@ def test_approve_refuses_stale_failed_and_missing(world, monkeypatch):
     _register(root)
     storyboard.check_keyframe(root, "s01")
     save_png(root / "keyframes/s01_cand1.png", (9, 9, 9), (160, 90))  # changed after the gate ran
-    out = storyboard.approve_storyboard(root, ["s01"])
-    assert "changed after Gate 2A" in out["skipped"][0]["reason"]
+    assert "changed after Gate 2A" in _refused(root, ["s01"])
     install_face(monkeypatch, anchor_matching_backend(frames_match=False))
     storyboard.check_keyframe(root, "s01")
-    out = storyboard.approve_storyboard(root, ["s01"])
-    assert "Gate 2A says FAIL" in out["skipped"][0]["reason"]
+    assert "Gate 2A says FAIL" in _refused(root, ["s01"])
     (root / "keyframes/s01_cand1.png").unlink()
-    assert storyboard.approve_storyboard(root, ["s01"])["skipped"][0]["reason"] == "keyframe file is missing"
+    assert "keyframe file is missing" in _refused(root, ["s01"])
     assert storyboard.approve_storyboard(root, ["s02"])["needs_attention"] == []  # no keyframe: just skipped
 
 
@@ -338,9 +342,9 @@ def test_corrupt_saved_report_is_treated_as_not_run(world):
     storyboard.check_keyframe(root, "s01")
     report = root / "evidence/keyframes/s01/s01_cand1_report.json"
     report.write_text("{not json")
-    assert "Gate 2A has not been run" in storyboard.approve_storyboard(root, ["s01"])["skipped"][0]["reason"]
+    assert "Gate 2A has not been run" in _refused(root, ["s01"])
     report.write_text("[1]")
-    assert storyboard.approve_storyboard(root, ["s01"])["approved"] == []
+    assert _refused(root, ["s01"])
 
 
 # --------------------------------------------------------------------------- shots

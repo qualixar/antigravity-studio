@@ -167,6 +167,8 @@ def decide_route(
     config = lanes.load_config()
     if lane is not None:
         config = lanes.with_changes(config, order=(lane,))
+        if lane == "F" and config.has_flow_subscription is None:
+            config = lanes.with_changes(config, has_flow_subscription=True)  # asking for Flow says you have it
     source = keystore.resolve_key()
     catalog = google_catalog.cached_catalog(source.value) if source else None
     return lanes.route(
