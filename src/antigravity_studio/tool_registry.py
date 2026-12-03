@@ -17,6 +17,7 @@ module is an error, never a silent skip.
 from __future__ import annotations
 
 import argparse
+import contextvars
 import functools
 import importlib
 import inspect
@@ -31,6 +32,7 @@ from antigravity_studio.errors import classify_exception, failure_payload
 TOOL_MODULES: tuple[str, ...] = (
     "antigravity_studio.setup_wizard",
     "antigravity_studio.maintenance",
+    "antigravity_studio.access_tools",
 )
 _SCALARS = (str, int, float, bool)
 
@@ -44,6 +46,13 @@ class ToolSpec:
 
 
 _REGISTRY: dict[str, ToolSpec] = {}
+# Which surface is running the tool: "cli" (a terminal user) or "mcp" (an agent over stdio). A tool
+# that would read stdin or prompt a human must check this, because under MCP stdin is the protocol.
+_SURFACE: contextvars.ContextVar[str] = contextvars.ContextVar("agstudio_surface", default="cli")
+
+
+def current_surface() -> str:
+    return _SURFACE.get()
 
 
 def studio_tool(name: str, cli: tuple[str, ...], summary: str | None = None) -> Callable:
@@ -130,7 +139,11 @@ def register_mcp(mcp: Any) -> int:
 def _mcp_wrapper(spec: ToolSpec) -> Callable[..., dict[str, Any]]:
     @functools.wraps(spec.func)
     def wrapper(**kwargs: Any) -> dict[str, Any]:
-        return call_tool(spec, kwargs)
+        token = _SURFACE.set("mcp")
+        try:
+            return call_tool(spec, kwargs)
+        finally:
+            _SURFACE.reset(token)
 
     return wrapper
 
