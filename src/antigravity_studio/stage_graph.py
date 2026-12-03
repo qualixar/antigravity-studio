@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.hashing import utc_now_iso
 from antigravity_studio.tool_registry import studio_tool
 
@@ -54,6 +55,32 @@ _DOING = {
     "final_cut": "Run the final cut with the mix and gates (studio_cut_final)",
     "export": "Package the deliverables for export",
 }
+
+
+def _items(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    raw = manifest.get("shots") if isinstance(manifest.get("shots"), list) else manifest.get("beats")
+    return [x for x in raw or [] if isinstance(x, dict)]
+
+
+def work_done(manifest: dict[str, Any]) -> dict[str, bool]:
+    """Which stages' work visibly exists in the project (live E2E fix: the graph never moved on its own)."""
+    items = _items(manifest)
+    vault_data = manifest.get("asset_vault") or {}
+    chars = [c for c in vault_data.get("characters") or [] if isinstance(c, dict)]
+    faceless = manifest.get("kind") == "faceless" or "beats" in manifest and "shots" not in manifest
+    keyframes = [((x.get("keyframe") or {}).get("start"), (x.get("keyframe") or {}).get("status")) for x in items]
+    chosen = [any(isinstance(t, dict) and t.get("chosen") for t in x.get("takes") or []) for x in items]
+    audio = manifest.get("audio") or {}
+    return {
+        "story": bool(items) or bool(str(manifest.get("logline") or "").strip()),
+        "beat_sheet": bool(items) and all(str(x.get("prompt") or x.get("narration") or "").strip() for x in items),
+        "cast": (bool(chars) and all(c.get("approved") for c in chars)) or (faceless and not chars),
+        "bible": bool((vault_data.get("style_bible") or {}).get("approved")),
+        "keyframes": bool(items) and all(start for start, _ in keyframes),
+        "storyboard_approval": bool(items) and all(status == "approved" for _, status in keyframes),
+        "animation": bool(items) and all(chosen),
+        "voice": bool(audio.get("keep_native_audio")) or not any(str(x.get("narration") or "").strip() for x in items),
+    }
 
 
 def _check_node(node: str) -> str:
@@ -175,19 +202,67 @@ def complete(project_dir: Path, node: str) -> dict[str, Any]:
     return {"node": node, "state": graph[node]["state"], "graph": graph}
 
 
+def observe(project_dir: Path) -> dict[str, dict[str, Any]]:
+    """Move every ready node whose work exists forward (in pipeline order), so the graph follows the project."""
+    from antigravity_studio import vault
+
+    try:
+        done = work_done(vault.load_manifest(Path(project_dir).expanduser()))
+    except FileNotFoundError:
+        return load_graph(project_dir)["nodes"]
+
+    def change(mode: str, nodes: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        out = dict(nodes)
+        for node in NODES:
+            ready = all(out[d]["state"] == "approved" for d in DEPENDS_ON[node])
+            if out[node]["state"] == "needs_approval" and not requires_approval(mode, node):
+                out[node] = _stamp(out[node], "approved")  # the mode changed: no human needed any more
+            elif ready and done.get(node) and out[node]["state"] in ("todo", "failed", "stale"):
+                human_act = node == "storyboard_approval"  # `storyboard approve` already was the human approval
+                state = "needs_approval" if requires_approval(mode, node) and not human_act else "approved"
+                out[node] = _stamp(out[node], state)
+        return out
+
+    graph = load_graph(project_dir)
+    before = graph["nodes"]
+    movable = [n for n in NODES if (done.get(n) and before[n]["state"] in ("todo", "failed", "stale"))
+               or (before[n]["state"] == "needs_approval" and not requires_approval(graph["mode"], n))]
+    if not movable:
+        return before  # nothing to move: never rewrite the manifest for a read
+    return _write(project_dir, change)
+
+
+_VAULT_FACT = {"cast": "approve every character with cast approve first",
+               "bible": "approve the style bible with asset approve --kind bible first",
+               "storyboard_approval": "approve the keyframes with storyboard approve first"}
+
+
 def approve(project_dir: Path, node: str) -> dict[str, Any]:
     """A human approves a node that is waiting (needs_approval) or was re-opened (stale)."""
+    from antigravity_studio import vault
+
     _check_node(node)
-    current = load_graph(project_dir)["nodes"][node]["state"]
+    current = observe(project_dir)[node]["state"]
+    if current == "approved":
+        return {"node": node, "state": "approved", "already": True}
+    if node in _VAULT_FACT:
+        try:
+            facts = work_done(vault.load_manifest(Path(project_dir).expanduser()))
+        except FileNotFoundError:
+            facts = {}
+        if not facts.get(node):
+            raise ValueError(f"'{node}' cannot be approved yet: {_VAULT_FACT[node]}.")
     if current not in ("needs_approval", "stale"):
-        raise ValueError(f"'{node}' is {current}; only a node waiting for approval can be approved")
-    return set_state(project_dir, node, "approved")
+        raise ValueError(f"'{node}' is {current}; only a stage waiting for approval can be approved. "
+                         f"Run stage next to see what to do first.")
+    set_state(project_dir, node, "approved")
+    return {"node": node, "state": "approved"}
 
 
 def next_actions(project_dir: Path) -> dict[str, Any]:
     """Plain-language next step: do the first ready node, or ask the human to approve a waiting one."""
-    graph = load_graph(project_dir)
-    mode, nodes = graph["mode"], graph["nodes"]
+    nodes = observe(project_dir)
+    mode = load_graph(project_dir)["mode"]
     actions: list[dict[str, str]] = []
     for node in NODES:
         state = nodes[node]["state"]
@@ -226,13 +301,25 @@ def studio_stage_next(*, project_dir: str) -> dict[str, Any]:
     return next_actions(Path(project_dir))
 
 
+def _plain(exc: ValueError) -> StudioError:
+    return StudioError(StudioFailure(ErrorClass.FIX_INPUT, "stage_not_ready", str(exc),
+                                     "Run stage next to see what to do first.", {"kind": "edit_input"}))
+
+
 @studio_tool("studio_stage_approve", ("stage", "approve"))
 def studio_stage_approve(*, project_dir: str, node: str) -> dict[str, Any]:
     """A human approves one stage (for example cast, storyboard_approval or final_cut)."""
-    return {"ok": True, **approve(Path(project_dir), node)}
+    try:
+        result = approve(Path(project_dir), node)
+    except ValueError as exc:
+        raise _plain(exc) from exc
+    return {"ok": True, **result, "next": next_actions(Path(project_dir))["next"]}
 
 
 @studio_tool("studio_stage_mode", ("stage", "mode"))
 def studio_stage_mode(*, project_dir: str, mode: str = "director") -> dict[str, Any]:
     """Choose how much the human approves: director (everything), producer (cast, storyboard, final) or auto."""
-    return {"ok": True, **set_mode(Path(project_dir), mode)}
+    try:
+        return {"ok": True, **set_mode(Path(project_dir), mode)}
+    except ValueError as exc:
+        raise _plain(exc) from exc

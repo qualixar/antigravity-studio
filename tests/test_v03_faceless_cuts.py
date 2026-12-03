@@ -357,8 +357,7 @@ def test_stage_graph_states_staleness_and_modes(tmp_path: Path) -> None:
     stage_graph.approve(project, "cast")
     redo = stage_graph.next_actions(project)["actions"][0]
     assert redo["node"] == "keyframes" and redo["action"].startswith("Redo (an earlier step changed)")
-    with pytest.raises(ValueError, match="only a node waiting"):
-        stage_graph.approve(project, "story")
+    assert stage_graph.approve(project, "story") == {"node": "story", "state": "approved", "already": True}
     with pytest.raises(ValueError, match="Unknown stage"):
         stage_graph.set_state(project, "nope", "todo")
     with pytest.raises(ValueError, match="state must"):
@@ -400,3 +399,46 @@ def test_stage_next_edge_cases(tmp_path: Path) -> None:
     blocked = {n: "running" for n in stage_graph.NODES}
     vault.update_manifest(fresh, lambda m: m.update(stage_graph={n: {"state": s} for n, s in blocked.items()}))
     assert stage_graph.touch(fresh, "cast") is None
+
+
+
+def test_stage_graph_follows_the_project_facts(tmp_path: Path) -> None:
+    """Live E2E finding (3 Dec): 'stage next' said 'Write the story' forever; nothing completed story etc."""
+    from antigravity_studio import faceless as fl
+
+    project = tmp_path / "fx"
+    fl.init_faceless(project, "Facts", [{"narration": "One."}, {"narration": "Two."}], 0)
+    first = stage_graph.next_actions(project)
+    nodes = stage_graph.load_graph(project)["nodes"]
+    assert nodes["story"]["state"] == "needs_approval" and "approve 'story'" in first["next"]  # director mode
+    stage_graph.set_mode(project, "auto")
+    nodes = stage_graph.observe(project)
+    assert [nodes[n]["state"] for n in ("story", "beat_sheet", "cast")] == ["approved"] * 3  # no characters: cast done
+    assert nodes["bible"]["state"] == "todo" and nodes["keyframes"]["state"] == "todo"
+    with pytest.raises(ValueError, match="asset approve --kind bible"):
+        stage_graph.approve(project, "bible")  # the graph never overrides the vault
+    out = stage_graph.studio_stage_next(project_dir=str(project))
+    assert "style bible" in out["next"]
+
+
+def test_stage_approve_tool_explains_why(tmp_path: Path) -> None:
+    from antigravity_studio import faceless as fl
+
+    project = tmp_path / "fy"
+    fl.init_faceless(project, "Why", [{"narration": "One."}], 0)
+    with pytest.raises(StudioError) as err:
+        stage_graph.studio_stage_approve(project_dir=str(project), node="keyframes")
+    assert err.value.failure.code == "stage_not_ready" and "keyframes" in err.value.failure.message
+    with pytest.raises(StudioError, match="mode must be"):
+        stage_graph.studio_stage_mode(project_dir=str(project), mode="chaos")
+
+
+def test_production_tools_read_faceless_beats_as_shots(tmp_path: Path) -> None:
+    from antigravity_studio import faceless as fl
+    from antigravity_studio.production_common import load_manifest
+
+    project = tmp_path / "fz"
+    fl.init_faceless(project, "Beats", [{"narration": "One."}, {"narration": "Two."}], 0)
+    data = load_manifest(project)
+    assert [s["id"] for s in data["shots"]] == ["beat_01", "beat_02"]
+    assert "shots" not in json.loads((project / "faceless.manifest.json").read_text())  # read-only view

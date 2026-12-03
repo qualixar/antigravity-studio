@@ -56,9 +56,13 @@ def load_manifest(project_dir: Path) -> dict[str, Any]:
     except (OSError, ValueError) as exc:
         raise fix_input("bad_manifest", "The project file could not be read.",
                         "Fix the project file, then run the step again.", str(exc)) from exc
+    if isinstance(data, dict) and not isinstance(data.get("shots"), list) and isinstance(data.get("beats"), list):
+        # Faceless projects keep beats; the keyframe, storyboard and take tools treat each beat as a shot.
+        # Read-only view: every write goes through vault.py, which finds shots and beats alike.
+        data = {**data, "shots": data["beats"]}
     if not isinstance(data, dict) or not isinstance(data.get("shots"), list):
-        raise fix_input("bad_manifest", "The project file has no shots list.",
-                        "Add shots to the project file, then run the step again.")
+        raise fix_input("bad_manifest", "The project file has no shots or beats list.",
+                        "Add shots (movie) or beats (faceless) to the project file, then run the step again.")
     return data
 
 
