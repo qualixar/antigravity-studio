@@ -39,7 +39,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture()
 def data(tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    d = tmp_path / "appdata"
+    d = tmp_path / "appdata" / "antigravity-studio"  # the studio only purges a folder that is provably its own
     (d / "runtimes" / "node").mkdir(parents=True)
     (d / "runtimes" / "node" / "blob").write_bytes(b"x")
     (d / "lanes.json").write_text("{}", encoding="utf-8")
@@ -279,3 +279,30 @@ def test_upgrade_and_uninstall_tools_are_registered():
     names = {s.name: s.cli for s in tool_registry.load_all()}
     assert names["studio_upgrade"] == ("upgrade",)
     assert names["studio_uninstall"] == ("uninstall",)
+
+
+# --- lead safety addition (3 Dec): an overridden data dir must be provably the studio's ---------
+def test_purge_refuses_a_foreign_folder_even_outside_home(tmp_path):
+    from antigravity_studio.maintenance import uninstall
+    home = tmp_path / "home"
+    documents = home / "Documents"
+    documents.mkdir(parents=True)
+    (documents / "precious.txt").write_text("keep me", encoding="utf-8")
+    out = uninstall(confirm=True, purge_data=True, data_dir=documents, home=home,
+                    which_fn=lambda _n: None, plugins_root=tmp_path / "plugins")
+    assert out["ok"] is False and out["code"] == "data_dir_unsafe"
+    assert (documents / "precious.txt").exists()
+
+
+def test_purge_allows_marked_custom_folder(tmp_path):
+    from antigravity_studio.maintenance import DATA_DIR_MARKER, uninstall
+    home = tmp_path / "home"
+    home.mkdir()
+    custom = tmp_path / "studio-data-elsewhere"
+    custom.mkdir()
+    (custom / DATA_DIR_MARKER).write_text("", encoding="utf-8")
+    (custom / "runtimes").mkdir()
+    out = uninstall(confirm=True, purge_data=True, data_dir=custom, home=home,
+                    which_fn=lambda _n: None, plugins_root=tmp_path / "plugins")
+    assert not custom.exists()
+    assert out["steps"][0]["ok"] is True

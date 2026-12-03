@@ -24,7 +24,7 @@ from antigravity_studio.errors import (
     redact,
 )
 from antigravity_studio.fetch import fetch_allowlisted
-from antigravity_studio.paths import user_data_dir
+from antigravity_studio.paths import APP_DIR_NAME, user_data_dir
 from antigravity_studio.plugin_install import (
     PLUGIN_NAME,
     _plugin_backups_root,
@@ -112,12 +112,22 @@ def _unsafe(detail: str) -> StudioError:
     ))
 
 
+DATA_DIR_MARKER = ".antigravity-studio-data"  # an AGSTUDIO_DATA_DIR folder must carry this to be purged
+
+
 def _checked_data_dir(data_dir: Path, home: Path) -> Path:
-    """Resolve ``data_dir`` and refuse home, anything that contains home, or a drive root."""
+    """Resolve ``data_dir``; refuse home, anything containing home, a drive root, or a folder that is
+    not provably the studio's own (named ``antigravity-studio`` or carrying the marker file).
+
+    The last rule matters because AGSTUDIO_DATA_DIR can point anywhere: pointed at ~/Documents it would
+    pass the home checks, and a purge would empty it.
+    """
     resolved = data_dir.resolve()
     home_resolved = home.resolve()
     if resolved == home_resolved or resolved in home_resolved.parents or resolved == Path(resolved.anchor):
         raise _unsafe(f"refused {resolved}: it is or contains the home folder")
+    if resolved.name != APP_DIR_NAME and not (resolved / DATA_DIR_MARKER).is_file():
+        raise _unsafe(f"refused {resolved}: not named {APP_DIR_NAME} and has no {DATA_DIR_MARKER} marker")
     return resolved
 
 
