@@ -108,8 +108,19 @@ class FlowAdapter:
     # ------------------------------------------------------------------ steps
 
     def open_project(self, url: str | None = None) -> None:
+        """Stay on the Flow project that is already open; otherwise open Flow and start a new project.
+
+        Pre-release review HIGH 10: opening flow_url every time left the user's project for Flow's home
+        page, which has no prompt box.
+        """
+        if url is None and "/project/" in self.browser.get_url():
+            self.browser.guard("open")
+            return
         self.browser.open(url or str(self.data.get("flow_url", "")))
         self.browser.guard("open")
+        if self._has("new_project") and not self.present("prompt_box"):
+            self.browser.click(self.resolve("new_project"))
+            self.browser.guard("new_project")
 
     def _has(self, name: str) -> bool:
         return bool(self.data["selectors"].get(name))

@@ -608,7 +608,7 @@ def test_flow_tools_refuse_until_selectors_are_captured(tool_env: Env, monkeypat
     assert not tool_env.calls()  # the browser was never touched
 
 
-def test_flow_generate_assisted_then_download_hands_file_to_intake(tool_env: Env) -> None:
+def test_flow_generate_assisted_then_download_hands_file_to_intake(tool_env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     res = tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_06")
     assert res["status"] == "waiting_for_human" and res["ingredients"] == 0 and res["excluded_refs"] == []
     assert len(res["drop_by_hand"]) == 2 and "Drop these reference images" in res["next_step"]
@@ -619,14 +619,42 @@ def test_flow_generate_assisted_then_download_hands_file_to_intake(tool_env: Env
     assert not [c for c in tool_env.calls() if c["flags"].get("--input-mode")]
 
     tool_env.set_state(cards=1)  # the human pressed Generate; the clip finished
+    gated: list[tuple[Any, ...]] = []
+
+    def fake_register(root: Path, shot_id: str, rel: str, lane: str = "F", model: str = "") -> dict[str, Any]:
+        gated.append((shot_id, rel, lane))
+        return {"ok": True, "shot_id": shot_id, "take_id": "t1", "verdict": "PASS"}
+
+    monkeypatch.setattr(tools.shots, "register_take", fake_register)
     done = tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")
     assert done["status"] == "downloaded" and done["path"].startswith("assets/flow/")
-    taken = vault.load_manifest(tool_env.project)["shots"][0]["takes"][0]
-    assert taken["lane"] == "F" and taken["sha256"] == done["sha256"] and (tool_env.project / done["path"]).is_file()
+    assert gated == [("shot_06", done["path"], "F")] and done["take"] == "t1" and done["verdict"] == "PASS"
+    assert (tool_env.project / done["path"]).is_file()
     dl_flags = [c["flags"] for c in tool_env.calls() if c["cmd"][0] == "download"]
     assert dl_flags[0]["--download-path"].endswith("assets/incoming")
     again = tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")
     assert again["status"] == "not_ingested" and again["reason"] == "already ingested"
+
+
+def test_flow_download_runs_the_take_gates_and_refuses_unknown_shots(tool_env: Env) -> None:
+    """Pre-release review: Flow takes were recorded with empty gates, and shot_id could carry '../'."""
+    tool_env.set_state(url="https://flow.test/", cards=1)
+    with pytest.raises(StudioError, match="no approved keyframe"):  # the real gate: no keyframe, no take
+        tools.studio_flow_download(project_dir=str(tool_env.project), shot_id="shot_06")
+    for bad in ("../../outside/x", "ghost"):
+        with pytest.raises(StudioError, match="No shot"):
+            tools.studio_flow_download(project_dir=str(tool_env.project), shot_id=bad)
+    assert not (tool_env.project.parent / "outside").exists()
+
+
+def test_open_project_stays_on_an_open_flow_project(env: Env) -> None:
+    fa = adapter(env)
+    pages = json.loads((env.dir / "pages.json").read_text())
+    pages["files"]["https://flow.google.com/project/abc"] = "normal.html"
+    (env.dir / "pages.json").write_text(json.dumps(pages))
+    env.set_state(url="https://flow.google.com/project/abc")
+    fa.open_project()
+    assert not [c for c in env.calls() if c["cmd"][0] == "open"]  # never navigates away from the user's project
 
 
 def test_flow_generate_guards(tool_env: Env, monkeypatch: pytest.MonkeyPatch) -> None:

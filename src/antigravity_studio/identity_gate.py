@@ -12,7 +12,12 @@ from typing import Any
 from PIL import Image
 
 from antigravity_studio import identity, runtimes
-from antigravity_studio.hashing import project_lock, read_json, write_json_atomic
+from antigravity_studio.hashing import (
+    project_lock,
+    read_json,
+    safe_resolve_inside,
+    write_json_atomic,
+)
 from antigravity_studio.judgements import Judgement, judgement_from_face_result
 from antigravity_studio.production_common import fix_input, manifest_path
 
@@ -57,9 +62,8 @@ def anchor_vectors(
     for cid, rels in anchors.items():
         found: list[list[float]] = []
         for rel in rels:
-            path = project_dir / rel
             try:
-                best = _best_face(face.embed_faces(open_rgb(path)))
+                best = _best_face(face.embed_faces(open_rgb(safe_resolve_inside(project_dir, rel))))
             except identity.IdentityUnavailable:
                 raise
             except Exception as exc:  # noqa: BLE001 - one bad anchor must not hide the rest

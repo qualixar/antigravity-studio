@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import downloads, lanes, vault
+from antigravity_studio import downloads, lanes, shots, vault
 from antigravity_studio.browser import chrome
 from antigravity_studio.browser.agent_browser import AgentBrowser, resolve_binary
 from antigravity_studio.browser.flow import FlowAdapter, load_selectors, selectors_status
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
+from antigravity_studio.hashing import safe_resolve_inside
 from antigravity_studio.prompt_lint import lint_prompt
 from antigravity_studio.tool_registry import studio_tool
 
@@ -92,8 +93,9 @@ def studio_flow_generate(
         raise _fix("auto_submit_off", "auto_submit was asked for, but Lane F is in assisted mode.",
                    "Switch with the lanes configure command (lane_f_mode auto_submit) if you want the studio to press Generate.")
     refs = vault.shot_refs(root, shot_id)
-    files = [root / rel for rels in refs["characters"].values() for rel in rels]
-    files += [root / rel for rel in (*refs["products"], *refs["locations"], *refs["style"])]
+    rels = [rel for rels in refs["characters"].values() for rel in rels]
+    rels += [*refs["products"], *refs["locations"], *refs["style"]]
+    files = [safe_resolve_inside(root, rel) for rel in rels]  # a manifest path can never point outside
     browser, _info = _attach(root)
     flow = FlowAdapter(browser, selectors)
     flow.open_project()
@@ -122,18 +124,21 @@ def studio_flow_download(*, project_dir: str, shot_id: str, quality: str = "720p
     root = Path(project_dir).expanduser()
     selectors = load_selectors()
     FlowAdapter(None, selectors).require_captured()  # type: ignore[arg-type]
+    _shot_prompt(root, shot_id)  # the shot must exist before anything is written (no path tricks in shot_id)
+    name = f"{shot_id}_flow_{quality}.mp4"
+    dest = safe_resolve_inside(root, f"{INCOMING_REL}/{name}")
     browser, _info = _attach(root)
     flow = FlowAdapter(browser, selectors)
     flow.wait_for_result(0, timeout=RESULT_WAIT_SEC)
     incoming = root / INCOMING_REL
-    name = f"{shot_id}_flow_{quality}.mp4"
-    flow.download_original(incoming / name, quality)
+    flow.download_original(dest, quality)
     intake = downloads.watch_downloads(root, downloads_dir=str(incoming), since_hours=1.0, settle_sec=0.0)
     entry = next((e for e in intake.get("ingested", []) if Path(e["source"]).name == name), None)
     if entry is None:
         reason = next((r["reason"] for r in intake.get("rejected", []) if Path(r["source"]).name == name), "already ingested")
         return {"ok": True, "status": "not_ingested", "shot_id": shot_id, "reason": reason, "intake": intake["metrics"]}
-    take_id = f"flow_{quality}_{entry['sha256'][:8]}"
-    take = vault.record_take(root, shot_id, {"id": take_id, "path": entry["dest"], "lane": "F", "model": "flow"})
+    # Same take checks as every other lane (pre-release review HIGH 11): never record an unjudged take.
+    take = shots.register_take(root, shot_id, entry["dest"], lane="F")
     return {"ok": True, "status": "downloaded", "shot_id": shot_id, "path": entry["dest"], "sha256": entry["sha256"],
-            "take": take["id"], "next_step": f"Review the take, then choose it with the vault (take id {take['id']})."}
+            "take": take.get("take_id") or take.get("take", {}).get("id"), "verdict": take.get("verdict"),
+            "next_step": take.get("next_step") or "Review the take, then choose it with take choose."}
