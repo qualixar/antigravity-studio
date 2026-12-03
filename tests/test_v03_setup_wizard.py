@@ -399,3 +399,16 @@ def test_end_to_end_with_real_plugin_installer_in_a_fake_home(fake_home: Path, r
     assert result["ok"] is True
     assert (fake_home / ".gemini" / "config" / "plugins" / "antigravity-studio" / "plugin.json").is_file()
     assert (tmp_path / "appdata" / "lanes.json").is_file()
+
+
+def test_lane_names_and_comma_lists_are_accepted(rec: Recorder, tmp_path: Path):
+    """Live finding (3 Dec clean install): users and docs write lane names, not letters."""
+    run_setup(SetupOptions(lanes=["handoff"]), rec.deps())
+    data = json.loads((tmp_path / "data" / "lanes.json").read_text(encoding="utf-8"))
+    assert data["order"] == ["H"]
+
+
+def test_lane_name_list_normalises(rec: Recorder, tmp_path: Path):
+    run_setup(SetupOptions(lanes=["flow,key", "Hand-off"]), rec.deps())
+    data = json.loads((tmp_path / "data" / "lanes.json").read_text(encoding="utf-8"))
+    assert data["order"] == ["F", "K", "H"]

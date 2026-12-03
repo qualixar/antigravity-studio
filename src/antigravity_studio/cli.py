@@ -65,7 +65,9 @@ def _format_human(payload: dict[str, Any]) -> str:
         "feedback",
         "warning",
         "summary",
+        "message",
         "error",
+        "code",
         "review_prompt",
         "instruction",
         "reel_path",
@@ -75,6 +77,10 @@ def _format_human(payload: dict[str, Any]) -> str:
     ):
         if key in payload and payload[key] not in (None, ""):
             lines.append(f"  {key}: {payload[key]}")
+    if len(lines) == 1:  # registry tools: show their plain top-level facts instead of a bare status
+        for key, value in payload.items():
+            if key != "ok" and isinstance(value, str | int | float | bool) and value not in ("", None):
+                lines.append(f"  {key}: {value}")
     if payload.get("pending_change_requests"):
         lines.append("  pending_change_requests:")
         for item in payload["pending_change_requests"]:

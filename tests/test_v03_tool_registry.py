@@ -101,3 +101,14 @@ def test_mcp_registration_uses_same_function(clean_registry):
 
     assert clean_registry.register_mcp(FakeMCP()) == 1
     assert calls == [("studio_ping", "Ping.", {"ok": True, "message": "yo"})]
+
+
+def test_cli_failure_text_shows_the_message_and_registry_facts():
+    """Live finding (3 Dec clean install): a failed setup printed only '[FAIL]' and the action."""
+    from antigravity_studio.cli import _format_human
+
+    text = _format_human({"ok": False, "error_class": "FIX_INPUT", "code": "invalid_setup_option",
+                          "message": "Lanes must be one or more of F, K, H.", "action": "Correct the option."})
+    assert "Lanes must be one or more" in text and "invalid_setup_option" in text
+    facts = _format_human({"ok": True, "video": "demo.mp4", "seconds": 20, "nested": {"x": 1}})
+    assert "video: demo.mp4" in facts and "seconds: 20" in facts and "nested" not in facts

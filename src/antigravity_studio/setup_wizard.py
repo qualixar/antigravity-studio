@@ -133,9 +133,13 @@ def _invalid(field_name: str, message: str) -> StudioError:
 def _clean_lanes(lanes: list[str] | None) -> list[str]:
     if lanes is None:
         return list(LANE_CHOICES)
-    cleaned = list(dict.fromkeys(str(x).strip().upper() for x in lanes))
+    names = {"FLOW": "F", "BROWSER": "F", "KEY": "K", "API": "K", "AISTUDIO": "K", "HANDOFF": "H", "HAND-OFF": "H",
+             "VERTEX": "V"}
+    words = [w for x in lanes for w in str(x).replace(",", " ").split()]
+    cleaned = list(dict.fromkeys(names.get(w.strip().upper(), w.strip().upper()) for w in words))
     if not cleaned or any(x not in LANE_CHOICES for x in cleaned):
-        raise _invalid("lanes", f"Lanes must be one or more of {', '.join(LANE_CHOICES)}.")
+        raise _invalid("lanes", f"Lanes must be one or more of {', '.join(LANE_CHOICES)} "
+                                "(or the names flow, key, handoff).")
     return cleaned
 
 
