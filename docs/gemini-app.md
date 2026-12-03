@@ -51,7 +51,7 @@ uv tool install antigravity-studio
    |---|---|
    | Name | `Antigravity Studio` |
    | Description | `Verified AI video, movie and Shorts studio (Google Flow, Flow Music, Genie, Stitch, HyperFrames, FFmpeg) with 7 fail-closed reliability gates and a YouTube copyright pre-flight gate.` |
-   | Command | the printed `Command:` line, for example `/Users/you/.local/share/uv/tools/antigravity-studio/bin/agstudio mcp` |
+   | Command | the printed `Command:` line, for example `<your home folder>/.local/share/uv/tools/antigravity-studio/bin/agstudio mcp` |
 
 4. Tick **Allow full file access** only if you want the studio to read new files in `~/Downloads` (Flow, Flow
    Music, Genie and Stitch intake) and write the finished launch package to `~/Desktop`. Save.
