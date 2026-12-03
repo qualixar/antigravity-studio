@@ -388,9 +388,11 @@ def _is_cached(path: Path, item: AllowlistItem) -> bool:
 @dataclass(frozen=True)
 class _Entry:
     name: str
-    kind: str  # "file" | "dir" | "other"
+    kind: str  # "file" | "dir" | "symlink" | "other"
     size: int
     open: Callable[[], IO[bytes]]
+    mode: int = 0o644
+    link_target: str | None = None
 
 
 def _unsafe(detail: str) -> StudioError:
@@ -420,7 +422,8 @@ def _zip_entries(zf: zipfile.ZipFile) -> list[_Entry]:
     for info in zf.infolist():
         link = stat.S_ISLNK(info.external_attr >> 16)
         kind = "other" if link else ("dir" if info.is_dir() else "file")
-        entries.append(_Entry(info.filename, kind, info.file_size, lambda i=info: zf.open(i)))
+        mode = (info.external_attr >> 16) & 0o777 or 0o644
+        entries.append(_Entry(info.filename, kind, info.file_size, lambda i=info: zf.open(i), mode))
     return entries
 
 
@@ -428,6 +431,8 @@ def _tar_entries(tf: tarfile.TarFile) -> list[_Entry]:
     entries = []
     for member in tf.getmembers():
         kind = "file" if member.isreg() else ("dir" if member.isdir() else "other")
+        if member.issym():
+            kind = "symlink"  # validated in _extract_all: must stay inside the extraction root
 
         def opener(m: tarfile.TarInfo = member) -> IO[bytes]:
             handle = tf.extractfile(m)
@@ -435,7 +440,8 @@ def _tar_entries(tf: tarfile.TarFile) -> list[_Entry]:
                 raise _unreadable(f"no data for {m.name!r}")
             return handle
 
-        entries.append(_Entry(member.name, kind, member.size, opener))
+        target = member.linkname if member.issym() else None
+        entries.append(_Entry(member.name, kind, member.size, opener, member.mode & 0o777, target))
     return entries
 
 
@@ -473,18 +479,39 @@ def _inside(root: Path, target: Path) -> Path:
     return target
 
 
+def _safe_link(rel: PurePosixPath, link_target: str | None) -> PurePosixPath:
+    """A symlink is allowed only when it is relative and its target stays inside the archive root."""
+    text = (link_target or "").replace("\\", "/")
+    if not text or text.startswith("/") or _DRIVE_RE.match(text):
+        raise _unsafe(f"absolute or empty symlink target: {rel}")
+    depth = len(rel.parts) - 1
+    for part in PurePosixPath(text).parts:
+        depth = depth - 1 if part == ".." else depth + (part != ".")
+        if depth < 0:
+            raise _unsafe(f"symlink escapes the extraction folder: {rel} -> {text}")
+    return PurePosixPath(text)
+
+
 def _extract_all(entries: list[_Entry], out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     remaining = MAX_EXTRACT_BYTES
+    links: list[tuple[Path, PurePosixPath]] = []
     for entry in entries:
         rel = _safe_rel(entry.name)
         if entry.kind == "other":
-            raise _unsafe(f"links and special files are not allowed: {entry.name!r}")
+            raise _unsafe(f"hard links and special files are not allowed: {entry.name!r}")
         target = _inside(out_dir, out_dir.joinpath(*rel.parts))
-        if entry.kind == "dir":
+        if entry.kind == "symlink":
+            links.append((target, _safe_link(rel, entry.link_target)))
+        elif entry.kind == "dir":
             target.mkdir(parents=True, exist_ok=True)
         else:
             remaining -= _copy_limited(entry.open(), target, remaining)
+            if entry.mode & 0o111 and not _is_windows():
+                target.chmod(0o755)
+    for link_path, link_target in links:  # after files, so targets already exist
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(str(link_target), link_path)
 
 
 def _extract_member(entries: list[_Entry], member: str, out_dir: Path) -> None:

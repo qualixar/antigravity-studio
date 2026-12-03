@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import sys
 import tarfile
 import threading
 import zipfile
@@ -569,3 +570,74 @@ def test_oversized_archive_expansion_rejected(
     tblob = tar_bytes([("big", b"x" * 100, None)])
     with pytest.raises(StudioError):
         run_fetch(tmp_path / "t", [archive_item(server, tblob, "tar.gz")])
+
+
+# --- lead additions (3 Dec): Node-style tarballs need in-tree symlinks and executable bits ---
+
+def _make_tar(path, members):
+    import io
+    import tarfile
+    with tarfile.open(path, "w:gz") as tf:
+        for name, kind, payload in members:
+            info = tarfile.TarInfo(name)
+            if kind == "file":
+                info.size = len(payload)
+                info.mode = 0o755 if name.endswith("/node") else 0o644
+                tf.addfile(info, io.BytesIO(payload))
+            elif kind == "sym":
+                info.type = tarfile.SYMTYPE
+                info.linkname = payload
+                tf.addfile(info)
+            elif kind == "hard":
+                info.type = tarfile.LNKTYPE
+                info.linkname = payload
+                tf.addfile(info)
+
+
+def _extract_all_from(tmp_path, members):
+    from antigravity_studio import fetch
+    archive = tmp_path / "a.tar.gz"
+    _make_tar(archive, members)
+    out = tmp_path / "out"
+    with fetch._open_archive("tar.gz", archive) as entries:
+        fetch._extract_all(entries, out)
+    return out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlinks and modes")
+def test_tar_in_tree_symlink_and_exec_bit_kept(tmp_path):
+    out = _extract_all_from(tmp_path, [
+        ("node-v1/bin/node", "file", b"#!bin"),
+        ("node-v1/lib/npm/cli.js", "file", b"js"),
+        ("node-v1/bin/npm", "sym", "../lib/npm/cli.js"),
+    ])
+    node = out / "node-v1/bin/node"
+    assert os.access(node, os.X_OK)
+    npm = out / "node-v1/bin/npm"
+    assert npm.is_symlink() and npm.read_bytes() == b"js"
+    assert not os.access(out / "node-v1/lib/npm/cli.js", os.X_OK)
+
+
+@pytest.mark.parametrize("target", ["../../../etc/passwd", "/etc/passwd", "../../../outside"])
+def test_tar_escaping_or_absolute_symlink_rejected(tmp_path, target):
+    from antigravity_studio.errors import StudioError
+    with pytest.raises(StudioError) as err:
+        _extract_all_from(tmp_path, [("pkg/bin/x", "sym", target)])
+    assert err.value.failure.code == "unsafe_archive"
+
+
+def test_tar_hard_link_rejected(tmp_path):
+    from antigravity_studio.errors import StudioError
+    with pytest.raises(StudioError):
+        _extract_all_from(tmp_path, [("pkg/a", "file", b"x"), ("pkg/b", "hard", "pkg/a")])
+
+
+def test_shipped_allowlist_covers_runtimes_and_models():
+    items = fetch.load_allowlist().items
+    by_id: dict[str, set[str]] = {}
+    for item in items:
+        by_id.setdefault(item.id, set()).add(item.platform)
+        assert all(u.startswith("https://") for u in item.urls)
+    platforms = {"darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"}
+    assert by_id["sface"] == {"any"} and by_id["yunet"] == {"any"}
+    assert by_id["agent-browser"] == platforms and by_id["node"] == platforms
