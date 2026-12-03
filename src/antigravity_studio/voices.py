@@ -4,17 +4,21 @@ Request and response shapes follow Google's speech-generation guide (checked 3 D
 ``/v1beta/interactions`` with an ``audio`` response format and a ``speech_config`` voice, returning
 base64 audio in a ``model_output`` step. Audio is requested as raw 16-bit PCM at 24 kHz and wrapped in a
 WAV container here. The audio is never time-stretched. The API key travels only in the
-``x-goog-api-key`` header.
+``x-goog-api-key`` header. Like ``google_media`` it sends the ``Api-Revision`` header, honours
+``AGSTUDIO_GOOGLE_BASE_URL``, writes the WAV atomically and records a ``dialogue`` receipt.
 """
 
 from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import hashlib
 import io
 import json
+import os
 import re
+import tempfile
 import urllib.request
 import wave
 from pathlib import Path
@@ -23,6 +27,7 @@ from typing import Any
 from antigravity_studio import keystore, lanes
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.google_catalog import DEFAULT_BASE_URL, REQUEST_TIMEOUT_SEC, _check_base_url
+from antigravity_studio.google_media import API_REVISION, ENV_BASE_URL
 from antigravity_studio.hashing import (
     ARTIFACT_ID_RE,
     read_json,
@@ -32,6 +37,7 @@ from antigravity_studio.hashing import (
 )
 from antigravity_studio.project_view import fix_input, project_path
 from antigravity_studio.retry import DEFAULT_POLICY, run_with_retry
+from antigravity_studio.state import record_receipt
 from antigravity_studio.tool_registry import studio_tool
 
 TTS_MODEL = "gemini-3.8-flash-tts"
@@ -122,7 +128,8 @@ def _post(key: str, body: dict[str, Any], base_url: str) -> Any:
     url = f"{base_url.rstrip('/')}/interactions"
     request = urllib.request.Request(
         url, data=json.dumps(body).encode("utf-8"), method="POST",
-        headers={"x-goog-api-key": key, "Content-Type": "application/json", "Accept": "application/json"})
+        headers={"x-goog-api-key": key, "Api-Revision": API_REVISION, "Content-Type": "application/json",
+                 "Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SEC) as response:
         raw = response.read()
     try:
@@ -133,11 +140,35 @@ def _post(key: str, body: dict[str, Any], base_url: str) -> Any:
 
 def synthesize(key: str, text: str, voice: str, *, model: str = TTS_MODEL) -> bytes:
     """Return WAV bytes for ``text`` spoken by ``voice``. Retries 429/5xx; other failures raise at once."""
-    base_url = BASE_URL
+    base_url = os.environ.get(ENV_BASE_URL) or BASE_URL
     _check_base_url(base_url)
     payload = run_with_retry(lambda: _post(key, _request_body(text, voice, model), base_url), policy=POLICY)
     audio = _audio_from(payload)
     return audio if audio[:4] == b"RIFF" else _wrap_pcm(audio)
+
+
+def _write_wav_atomic(dest: Path, wav: bytes) -> None:
+    """Temp file in the same folder, fsync, then replace: an interrupted write never leaves a partial WAV."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".voice.", dir=str(dest.parent))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(wav)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, dest)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _receipt(root: Path, dest: Path, aid: str, voice: str) -> None:
+    result = record_receipt(root, artifact_id=aid, stage="dialogue", tool="gemini-tts", model=TTS_MODEL,
+                            rel_file_path=dest.relative_to(root.resolve()).as_posix(), notes=f"voice {voice}")
+    if not result.get("ok"):
+        raise fix_input("receipt_failed", "The voice file was written but its SHA-256 receipt could not be recorded.",
+                        "Run the line again.")
 
 
 def _wrap_pcm(pcm: bytes) -> bytes:
@@ -185,8 +216,11 @@ def studio_voice_line(
     digest = hashlib.sha256(f"{character}|{lang}|{voice}|{text}".encode()).hexdigest()[:8]
     dest = safe_resolve_inside(root, out or f"audio/voice/{character}_{lang}_{digest}.wav")
     wav = synthesize(key.value, text, voice)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(wav)
-    return {"ok": True, "path": str(dest), "sha256": sha256_file(dest), "character": character,
+    _write_wav_atomic(dest, wav)
+    from antigravity_studio.vault import make_artifact_id
+
+    aid = make_artifact_id("voice", character, lang, digest)  # lowercase, at most 64 characters
+    _receipt(root, dest, aid, voice)
+    return {"ok": True, "path": str(dest), "sha256": sha256_file(dest), "receipt": aid, "character": character,
             "lang": lang, "voice_name": voice, "model": TTS_MODEL, "sample_rate": SAMPLE_RATE,
             "notice": FREE_TIER_NOTICE}

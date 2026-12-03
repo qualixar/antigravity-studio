@@ -13,7 +13,7 @@ from antigravity_studio.movie_blank import build_blank_template
 from antigravity_studio.movie_manifest import validate_movie_manifest
 from antigravity_studio.tool_registry import call_tool, registered_tools
 from tests.production_helpers import install_vault, make_project
-from tests.test_v03_library_voices import library_env  # noqa: F401  (pytest fixture)
+from tests.test_v03_library_voices import library_env, tts  # noqa: F401  (pytest fixtures)
 
 AVATAR_PROMPT = "Rudra speaks to us on a Sony FX3 in a newsroom. Avoid: text."
 
@@ -359,3 +359,55 @@ def test_library_use_returns_a_complete_cast_create_command(library_env):  # noq
     assert argv[argv.index("--identity-block") + 1] == "RUDRA: tall, grey beard."
     assert main(argv[1:]) == 0  # copy-paste runs
     assert (other / "faceless.manifest.json").is_file()
+
+
+# --------------------------------------------------------------------------- 23: voices match google_media
+
+
+def test_voice_line_sends_the_api_revision_and_honours_the_base_url_env(tts, monkeypatch):  # noqa: F811
+    from antigravity_studio import google_media, voices
+
+    project, start = tts
+    fake = start()
+    monkeypatch.setattr(voices, "BASE_URL", "http://127.0.0.1:9/v1beta")  # nothing listens here
+    monkeypatch.setenv(google_media.ENV_BASE_URL, fake.url)
+    voices.studio_voice_line(project_dir=str(project), character="maya", text="Hi")
+    assert fake.requests[0]["revision"] == google_media.API_REVISION
+    monkeypatch.setenv(google_media.ENV_BASE_URL, "http://example.com/v1beta")
+    with pytest.raises(StudioError) as err:
+        voices.studio_voice_line(project_dir=str(project), character="maya", text="Hi again")
+    assert err.value.failure.code == "insecure_base_url"
+
+
+def test_voice_line_records_a_dialogue_receipt(tts):  # noqa: F811
+    from antigravity_studio import voices
+    from antigravity_studio.hashing import read_json
+    from antigravity_studio.state import artifact_valid_on_disk, load_state
+
+    project, start = tts
+    start()
+    out = voices.studio_voice_line(project_dir=str(project), character="maya", text="Hi")
+    receipts = read_json(project / "state.json")["receipts"]
+    (aid, receipt), = receipts.items()
+    assert receipt["stage"] == "dialogue" and receipt["sha256"] == out["sha256"] and aid.startswith("voice_maya_en_")
+    assert receipt["file_path"] == Path(out["path"]).relative_to(project).as_posix()
+    assert out["receipt"] == aid
+    assert artifact_valid_on_disk(project, load_state(project), aid, receipt["file_path"])
+
+
+def test_voice_line_writes_the_wav_atomically(tts, monkeypatch):  # noqa: F811
+    import os
+
+    from antigravity_studio import voices
+
+    project, start = tts
+    start()
+
+    def boom(src, dst):
+        raise OSError("disk went away")
+
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError, match="disk went away"):
+        voices.studio_voice_line(project_dir=str(project), character="maya", text="Hi")
+    voice_dir = project / "audio" / "voice"
+    assert not list(voice_dir.glob("*")) if voice_dir.exists() else True  # no half-written WAV, no temp file left
