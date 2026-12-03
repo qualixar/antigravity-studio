@@ -412,3 +412,14 @@ def test_lane_name_list_normalises(rec: Recorder, tmp_path: Path):
     run_setup(SetupOptions(lanes=["flow,key", "Hand-off"]), rec.deps())
     data = json.loads((tmp_path / "data" / "lanes.json").read_text(encoding="utf-8"))
     assert data["order"] == ["F", "K", "H"]
+
+
+
+def test_explicit_lanes_update_an_existing_file_and_keep_other_settings(rec: Recorder, tmp_path: Path):
+    """Review LOW 20: setup --lanes was silently ignored once lanes.json existed."""
+    path = tmp_path / "data" / "lanes.json"
+    path.parent.mkdir()
+    path.write_text('{"order": ["H"], "lane_f_mode": "auto_submit"}', encoding="utf-8")
+    run_setup(SetupOptions(lanes=["key", "handoff"]), rec.deps())
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data == {"order": ["K", "H"], "lane_f_mode": "auto_submit"}

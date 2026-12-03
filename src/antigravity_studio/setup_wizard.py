@@ -254,6 +254,14 @@ def _node_step(deps: SetupDeps, dry_run: bool) -> Step:
 
 def _lanes_step(opts: SetupOptions, lanes: list[str], answers: _Answers, deps: SetupDeps) -> Step:
     path = deps.data_dir() / LANES_FILE
+    if path.exists() and opts.lanes is not None and not opts.dry_run:
+        # Review LOW 20: an explicit --lanes must win over an older file; keep the other settings.
+        try:
+            current = json.loads(path.read_text(encoding="utf-8"))
+            path.write_text(json.dumps({**current, "order": lanes}, indent=2) + "\n", encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            return _exc_step("lanes", exc)
+        return _step("lanes", True, f"Updated your lane order to {''.join(lanes)}.")
     if path.exists():
         return _step("lanes", True, "Kept your existing lanes preference.")
     if opts.dry_run:
