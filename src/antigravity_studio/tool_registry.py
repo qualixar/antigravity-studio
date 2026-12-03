@@ -40,6 +40,7 @@ TOOL_MODULES: tuple[str, ...] = (
     "antigravity_studio.voices",
     "antigravity_studio.package",
     "antigravity_studio.export_presets",
+    "antigravity_studio.production_tools",
 )
 _SCALARS = (str, int, float, bool)
 
