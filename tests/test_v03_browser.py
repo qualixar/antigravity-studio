@@ -334,6 +334,34 @@ def test_challenges_are_detected_with_evidence(env: Env) -> None:
         assert (env.dir / "evidence" / f"challenge_{page}.png").is_file() and env.raised == [1]
 
 
+@pytest.mark.parametrize("text", [
+    "Please complete the CAPTCHA", "Our systems have detected unusual traffic from your network",
+    "Verify it's you", "Verify its you to continue", "You are requesting generations too quickly",
+    "Sign in to continue to Flow",
+])
+def test_every_challenge_phrase_is_a_challenge(text: str) -> None:
+    calls: list[list[str]] = []
+
+    def runner(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        value = "https://flow.google.com/project/1" if cmd[-1] == "url" else text
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({"success": True, "data": {"text": value, "url": value}}), "")
+
+    browser = AgentBrowser("agent-browser", 9222, runner=runner)
+    assert browser.detect_challenge() is not None
+    with pytest.raises(StudioError) as err:
+        browser.guard("phrase")
+    assert err.value.failure.error_class is ErrorClass.CHALLENGE
+
+
+def test_ordinary_flow_text_is_not_a_challenge() -> None:
+    def runner(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        value = "https://flow.google.com/" if cmd[-1] == "url" else "New project. Generate a video with Omni."
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({"success": True, "data": {"text": value, "url": value}}), "")
+
+    assert AgentBrowser("agent-browser", 9222, runner=runner).detect_challenge() is None
+
+
 # --------------------------------------------------------------------------- flow adapter
 
 
