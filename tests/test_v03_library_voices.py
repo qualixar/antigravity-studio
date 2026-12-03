@@ -9,6 +9,7 @@ import threading
 import types
 import wave
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -206,7 +207,7 @@ def test_default_voice_explicit_voice_out_path_and_riff_passthrough(tts):
     fake = start(reply=_reply(riff))
     out = studio_voice_line(project_dir=str(project), character="maya", text="Hi", voice_name="Puck",
                             out="audio/custom.wav")
-    assert out["path"].endswith("audio/custom.wav") and (project / "audio/custom.wav").read_bytes() == riff
+    assert Path(out["path"]).as_posix().endswith("audio/custom.wav") and (project / "audio/custom.wav").read_bytes() == riff
     assert fake.requests[0]["body"]["generation_config"]["speech_config"] == [{"voice": "Puck"}]
     studio_voice_line(project_dir=str(project), character="maya", text="Hi again")
     assert fake.requests[1]["body"]["generation_config"]["speech_config"] == [{"voice": voices.DEFAULT_VOICE}]

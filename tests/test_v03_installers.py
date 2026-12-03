@@ -96,7 +96,8 @@ def test_ps1_does_not_close_the_callers_window() -> None:
     assert "throw" in body and "exit" not in body
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
+@pytest.mark.skipif(shutil.which("bash") is None or sys.platform == "win32",
+                    reason="bash not available (on Windows runners 'bash' is the WSL launcher)")
 def test_install_sh_parses_with_bash() -> None:
     res = subprocess.run(["bash", "-n", str(SH)], check=False, capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, res.stderr

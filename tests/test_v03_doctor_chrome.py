@@ -51,6 +51,7 @@ def test_unknown_system_returns_empty(tmp_path: Path) -> None:
 def test_defaults_use_real_platform_and_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)  # CI runners set it
     monkeypatch.setattr(doctor.platform, "system", lambda: "Linux")
     assert chrome_user_data_dirs()[1] == Path.home() / ".config" / "chromium"
 
@@ -95,6 +96,7 @@ def test_probe_first_hit_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 def test_probe_without_port_file_defaults_to_9222(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)  # CI runners set it
     monkeypatch.setattr(doctor.platform, "system", lambda: "Linux")
     res = doctor._probe_chrome_cdp(timeout=0.1)
     assert res["port"] == 9222 and res["devtools_port_file_present"] is False
@@ -103,6 +105,7 @@ def test_probe_without_port_file_defaults_to_9222(tmp_path: Path, monkeypatch: p
 def test_blocked_port_file_is_recorded_not_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)  # CI runners set it
     monkeypatch.setattr(doctor.platform, "system", lambda: "Linux")
     orig = Path.is_file
 

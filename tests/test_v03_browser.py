@@ -162,6 +162,8 @@ class Env(SimpleNamespace):
 
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    if sys.platform == "win32":  # the fake agent-browser is a Python script; Windows cannot exec it directly
+        pytest.skip("fake agent-browser runs on POSIX only; the real helper ships as a .exe on Windows")
     d = tmp_path / "fake"
     d.mkdir()
     for name, html in PAGES.items():
@@ -189,15 +191,15 @@ def adapter(env: Env, **kw: Any) -> flow.FlowAdapter:
 
 
 def test_find_chrome_per_platform(tmp_path: Path) -> None:
-    mac = chrome.find_chrome(platform="darwin", is_file=lambda p: str(p) == chrome.MAC_CHROME)
-    assert str(mac) == chrome.MAC_CHROME
+    mac = chrome.find_chrome(platform="darwin", is_file=lambda p: p.as_posix() == chrome.MAC_CHROME)
+    assert mac is not None and mac.as_posix() == chrome.MAC_CHROME
     assert chrome.find_chrome(platform="darwin", is_file=lambda p: False) is None
     env = {"ProgramFiles": "P", "LOCALAPPDATA": "L"}
     win = chrome.find_chrome(platform="win32", env=env, is_file=lambda p: p.parts[0] == "L")
     assert win is not None and win.parts[0] == "L" and win.name == "chrome.exe"
     on_path = {"chromium": "/usr/bin/chromium"}
     linux = chrome.find_chrome(platform="linux", is_file=lambda p: True, find_on_path=on_path.get)
-    assert str(linux) == "/usr/bin/chromium"
+    assert linux is not None and linux.as_posix() == "/usr/bin/chromium"
     assert chrome.find_chrome(platform="linux", find_on_path=lambda n: None) is None
 
 
