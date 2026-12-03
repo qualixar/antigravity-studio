@@ -48,6 +48,14 @@ Cast Lock: the same face, outfit, product and place from the first frame to the 
 - Identity calibration on real data: 24 frames of one person against 22 different people, including look-alikes:
   zero false accepts, 95.8% recall.
 
+### Known limits
+- The product watch box uses Tier 1 (colour histogram and edge ratio) plus the model judge. The Tier 2 keypoint
+  match (ORB/AKAZE) from the design is not in this release.
+- Flow accepts new reference images only through your computer's file dialog, so in assisted mode you drop them in;
+  auto-submit waits until no files are left to drop.
+- Wardrobe, product, location and style on a take are judged on its last frame. Without an API key those checks
+  are unscorable and the take goes to a human instead of passing.
+
 ### Changed
 - Version 0.3.0 across Python, npm, the MCP registry entry and both installers (a test keeps them in step).
 - Uninstall only ever deletes a data folder that is provably the studio's.

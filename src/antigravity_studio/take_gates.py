@@ -58,6 +58,27 @@ def _grid_refs(start: Image.Image, cast_ref: Path | None) -> dict[str, Image.Ima
     return refs
 
 
+def _cast_lock_on_last_frame(
+    project_dir: Path, manifest: dict[str, Any], shot: dict[str, Any], take_id: str, sampled: list[Image.Image],
+) -> dict[str, Any]:
+    """Wardrobe, product (incl. watch box), location and style on the take's last frame, where drift shows.
+
+    Review HIGH 12: a take was judged on face, start frame, endpoints, seam and watermark only, so an
+    outfit or logo that morphed during the clip could still PASS. Same judges and rules as Gate 2A.
+    """
+    from antigravity_studio import keyframe_gate
+
+    if not sampled:
+        return {}
+    rel = f"{EVIDENCE_DIR}/{shot['id']}/{take_id}_last.png"
+    last = resolve_rel(project_dir, rel)
+    last.parent.mkdir(parents=True, exist_ok=True)
+    sampled[-1].convert("RGB").save(last)
+    judged = keyframe_gate.judge_five(project_dir, manifest, shot, last)
+    return {f"{j.dimension}_last_frame": {**j.to_dict(), "verdict": j.status}
+            for j in judged if j.dimension != "face"}
+
+
 def evaluate_take(
     project_dir: Path, manifest: dict[str, Any], shot: dict[str, Any], take_id: str, video: Path,
     start_image: Path, end_image: Path | None = None, prev_last: Path | None = None,
@@ -81,6 +102,7 @@ def evaluate_take(
     face = identity_gate.judge_images(
         project_dir, manifest, shot_cast(shot), _spread(sampled, FACE_FRAMES))
     gates["face_identity"] = {**face.to_dict(), "verdict": face.status}
+    gates.update(_cast_lock_on_last_frame(project_dir, manifest, shot, take_id, sampled))
     grid_rel = f"{EVIDENCE_DIR}/{shot_id}/{take_id}_grid.png"
     frame_math.evidence_grid(sampled, _grid_refs(start, cast_ref), resolve_rel(project_dir, grid_rel))
     return {"verdict": _overall(gates), "gates": gates, "evidence_grid": grid_rel}

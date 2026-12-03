@@ -49,3 +49,27 @@ def test_faceless_beats_are_read_by_review_and_lint():
     assert [s["id"] for s in shots_of(manifest)] == ["beat_01", "beat_02"]
     gate = prompt_lint.lint_manifest_prompts(manifest)
     assert gate["metrics"]["shots_checked"] == 1  # only the hero beat is prompted for video
+
+
+def test_take_gates_judge_cast_lock_on_the_last_frame(monkeypatch, tmp_path: Path):
+    """HIGH 12: an outfit or logo that morphs during the clip must fail the take, as Gate 2A would."""
+    from PIL import Image
+
+    from antigravity_studio import keyframe_gate, take_gates
+    from antigravity_studio.judgements import Judgement
+
+    seen = {}
+
+    def fake_five(project_dir, manifest, shot, frame_path):
+        seen["frame"] = frame_path
+        return [Judgement("face", "PASS", 0.9, "ok"), Judgement("wardrobe", "FAIL", 0.2, "jacket changed"),
+                Judgement("product", "PASS", 0.9, "ok"), Judgement("location", "PASS", 0.9, "ok"),
+                Judgement("style", "LOOK", 0.6, "a little warm")]
+
+    monkeypatch.setattr(keyframe_gate, "judge_five", fake_five)
+    frames = [Image.new("RGB", (32, 18), (10, 10, 10)), Image.new("RGB", (32, 18), (200, 30, 30))]
+    gates = take_gates._cast_lock_on_last_frame(tmp_path, {}, {"id": "s01"}, "t1", frames)
+    assert set(gates) == {"wardrobe_last_frame", "product_last_frame", "location_last_frame", "style_last_frame"}
+    assert Image.open(seen["frame"]).getpixel((0, 0)) == (200, 30, 30)  # the clip's last frame was judged
+    assert take_gates._overall(gates) == "FAIL"
+    assert take_gates._cast_lock_on_last_frame(tmp_path, {}, {"id": "s01"}, "t2", []) == {}
