@@ -13,7 +13,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import stage_graph, vault
+from antigravity_studio import progress, stage_graph, vault
 from antigravity_studio.audio_mix import encode_timeout, require_ffmpeg, run_ffmpeg
 from antigravity_studio.derived import record_derived_receipt
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
@@ -149,9 +149,20 @@ def make_cut(project_dir: Path, kind: str, *, edl: dict[str, Any] | None = None,
 
 def make_final(project_dir: Path, *, luma_match: bool = False, jl_cuts: bool = False) -> dict[str, Any]:
     """Final cut: gates first (fail closed), then the mix (movie) or assembly (faceless), then a version record."""
+    root = Path(project_dir).expanduser()
+    progress.emit(root, "final_mix", 0.0, "checking the gates, then mixing the final cut")
+    outcome = "stopped by an error"
+    try:
+        result = _make_final(root, luma_match=luma_match, jl_cuts=jl_cuts)
+        outcome = "final cut written" if result.get("ok") else "stopped: a gate or the mix failed"
+        return result
+    finally:
+        progress.emit(root, "final_mix", 100.0, outcome, done=True)
+
+
+def _make_final(project_dir: Path, *, luma_match: bool, jl_cuts: bool) -> dict[str, Any]:
     from antigravity_studio import manifest_router
 
-    project_dir = Path(project_dir).expanduser()
     with project_lock(project_dir):
         manifest = vault.load_manifest(project_dir)
         gates = manifest_router.verify_all(project_dir)

@@ -28,7 +28,7 @@ from typing import Any
 
 from PIL import Image
 
-from antigravity_studio import budget, keystore, model_caps, pricing
+from antigravity_studio import budget, keystore, model_caps, pricing, progress
 from antigravity_studio.errors import (
     ErrorClass,
     StudioError,
@@ -52,6 +52,7 @@ CREATE_TIMEOUT_SEC = 900.0  # a video call is held open until the clip is ready
 GET_TIMEOUT_SEC = 60.0
 POLL_INTERVAL_SEC = 5.0
 POLL_TIMEOUT_SEC = 900.0
+WAIT_CURVE_SEC = 60.0  # progress shape while Google works: 50% after this long
 MAX_REF_SIDE = 1536
 JUDGE_SIDE = 1024
 JUDGE_MAX_REFS = 4
@@ -199,18 +200,28 @@ def _model_parts(resp: dict[str, Any], kind: str) -> list[dict[str, Any]]:
     return parts
 
 
-def _wait_if_running(resp: dict[str, Any], key: str) -> dict[str, Any]:
-    """Poll GET /interactions/{id} while the server reports in_progress."""
-    deadline = time.monotonic() + POLL_TIMEOUT_SEC
+def _wait_if_running(resp: dict[str, Any], key: str, project_dir: Path | None = None) -> dict[str, Any]:
+    """Poll GET /interactions/{id} while the server reports in_progress (progress events when a project is given)."""
+    started = time.monotonic()
+    deadline = started + POLL_TIMEOUT_SEC
     current = resp
-    while current.get("status") == "in_progress":
-        if time.monotonic() > deadline or not current.get("id"):
-            raise StudioError(StudioFailure(
-                ErrorClass.RETRYABLE, "generation_timeout", "Google is still working on this request.",
-                "Run the step again; the studio picks the finished result up by its id.",
-                {"kind": "retry_later", "after_sec": POLL_INTERVAL_SEC}, None, f"id={current.get('id')}"))
-        _sleep(POLL_INTERVAL_SEC)
-        current = _json_call("GET", f"{_base_url()}/interactions/{current['id']}", key, None, GET_TIMEOUT_SEC)
+    polled = False
+    try:
+        while current.get("status") == "in_progress":
+            if time.monotonic() > deadline or not current.get("id"):
+                raise StudioError(StudioFailure(
+                    ErrorClass.RETRYABLE, "generation_timeout", "Google is still working on this request.",
+                    "Run the step again; the studio picks the finished result up by its id.",
+                    {"kind": "retry_later", "after_sec": POLL_INTERVAL_SEC}, None, f"id={current.get('id')}"))
+            _sleep(POLL_INTERVAL_SEC)
+            current = _json_call("GET", f"{_base_url()}/interactions/{current['id']}", key, None, GET_TIMEOUT_SEC)
+            polled = True
+            waited = time.monotonic() - started  # a waiting curve (never 100%): Google reports no percent
+            progress.emit(project_dir, "google_wait", 100.0 * waited / (waited + WAIT_CURVE_SEC),
+                          f"Google is still generating ({round(waited)} s so far)")
+    finally:
+        if polled:
+            progress.emit(project_dir, "google_wait", 100.0, "Google stopped waiting", done=True)
     return current
 
 
@@ -368,7 +379,7 @@ def _remote_lost() -> StudioFailure:
         "The studio starts a new generation.", {"kind": "retry_later", "after_sec": 0.0})
 
 
-def _make_call(body: dict[str, Any], kind: str) -> Any:
+def _make_call(body: dict[str, Any], kind: str, project_dir: Path | None = None) -> Any:
     def call(key: str, recovered: dict[str, Any] | None, ledger: OperationLedger | None,
              ledger_key: str | None) -> tuple[bytes, str | None]:
         base = _base_url()
@@ -377,7 +388,7 @@ def _make_call(body: dict[str, Any], kind: str) -> Any:
             resp = _json_call("POST", f"{base}/interactions", key, body, CREATE_TIMEOUT_SEC)
             if ledger is not None and ledger_key is not None and resp.get("id"):
                 ledger.attach_remote(ledger_key, str(resp["id"]))
-        resp = _wait_if_running(resp, key)
+        resp = _wait_if_running(resp, key, project_dir)
         _raise_if_failed(resp)
         return _media_bytes(resp, kind, key), (str(resp["id"]) if resp.get("id") else None)
 
@@ -416,7 +427,7 @@ def generate_image(
     return _run_paid(
         kind="image", request=request, out_path=out, model=model, est=est,
         project_dir=Path(project_dir) if project_dir else None, stage="image", key=key,
-        call=_make_call(body, "image"),
+        call=_make_call(body, "image", Path(project_dir) if project_dir else None),
     )
 
 
@@ -494,7 +505,7 @@ def generate_video(
     return _run_paid(
         kind="video", request=request, out_path=out, model=model, est=est,
         project_dir=Path(project_dir) if project_dir else None, stage=stage, key=key,
-        call=_make_call(body, "video"),
+        call=_make_call(body, "video", Path(project_dir) if project_dir else None),
     )
 
 

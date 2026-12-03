@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import vault
+from antigravity_studio import progress, vault
 from antigravity_studio.audio_mix import encode_timeout, require_ffmpeg, run_ffmpeg
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.hashing import project_lock, safe_resolve_inside
@@ -84,6 +84,37 @@ def _render_beat(project_dir: Path, beat: dict[str, Any], manifest: dict[str, An
             "duration_sec": info["duration_sec"]}
 
 
+def _skip_reason(project_dir: Path, beat: dict[str, Any], state: dict[str, Any]) -> str:
+    kf = beat["keyframe"]
+    if beat["hero"]:
+        return "hero beat: route to an image-to-video shot"
+    if kf.get("status") != "approved":
+        return "keyframe is not approved"
+    ok, why = vault.image_verified(project_dir, state, kf.get("start"))
+    return "" if ok else f"keyframe {why}"
+
+
+def _render_all(project_dir: Path, beats: list[dict[str, Any]], manifest: dict[str, Any], fps: int,
+                only_beat: str | None) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    state = load_state(project_dir)
+    rendered: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    try:
+        for index, beat in enumerate(beats):
+            progress.emit(project_dir, "ken_burns", 100.0 * index / len(beats),
+                          f"beat {beat['id']} ({index + 1} of {len(beats)})")
+            reason = _skip_reason(project_dir, beat, state)
+            if reason and only_beat is not None and not beat["hero"]:
+                raise _fix("keyframe_not_ready", f"{beat['id']}: {reason}.", "Approve a verified keyframe first.")
+            if reason:
+                skipped.append({"id": beat["id"], "reason": reason})
+            else:
+                rendered.append(_render_beat(project_dir, beat, manifest, fps))
+    finally:
+        progress.emit(project_dir, "ken_burns", 100.0, f"{len(rendered)} clips rendered", done=True)
+    return rendered, skipped
+
+
 def render_ken_burns(project_dir: Path, beat_id: str | None = None, fps: int = 30) -> dict[str, Any]:
     project_dir = Path(project_dir).expanduser()
     if fps not in FPS_CHOICES:
@@ -95,25 +126,7 @@ def render_ken_burns(project_dir: Path, beat_id: str | None = None, fps: int = 3
             beats = [b for b in beats if b["id"] == beat_id]
             if not beats:
                 raise _fix("unknown_beat", f"No beat '{beat_id}' in this project.", "Check the beat id.")
-        state = load_state(project_dir)
-        rendered: list[dict[str, Any]] = []
-        skipped: list[dict[str, str]] = []
-        for beat in beats:
-            kf = beat["keyframe"]
-            reason = ""
-            if beat["hero"]:
-                reason = "hero beat: route to an image-to-video shot"
-            elif kf.get("status") != "approved":
-                reason = "keyframe is not approved"
-            else:
-                ok, why = vault.image_verified(project_dir, state, kf.get("start"))
-                reason = "" if ok else f"keyframe {why}"
-            if reason and beat_id is not None and not beat["hero"]:
-                raise _fix("keyframe_not_ready", f"{beat['id']}: {reason}.", "Approve a verified keyframe first.")
-            if reason:
-                skipped.append({"id": beat["id"], "reason": reason})
-            else:
-                rendered.append(_render_beat(project_dir, beat, manifest, fps))
+        rendered, skipped = _render_all(project_dir, beats, manifest, fps, beat_id)
     return {"ok": True, "rendered": rendered, "skipped": skipped, "fps": fps,
             "next_step": "Run `agstudio cut rough` to assemble the rough cut." if rendered else
             "Approve keyframes first, then render again."}

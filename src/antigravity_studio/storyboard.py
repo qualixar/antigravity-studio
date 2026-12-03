@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import google_media, keyframe_gate, lanes, model_caps, prompt_lint
+from antigravity_studio import google_media, keyframe_gate, lanes, model_caps, progress, prompt_lint
 from antigravity_studio.errors import StudioError, failure_payload
 from antigravity_studio.hashing import read_json, sha256_file
 from antigravity_studio.production_common import (
@@ -165,13 +165,20 @@ def generate_keyframes(
     ]
     results: list[dict[str, Any]] = []
     made: dict[str, str] = {}
-    for plan in plans:
-        outcome = _run_shot(root, manifest, plan, decision.lane, model, candidates, made)
-        results.append(outcome)
-        if not outcome.get("ok"):
-            break
-        if outcome.get("keyframe"):
-            made[plan["shot_id"]] = outcome["keyframe"]
+    total = len(plans)
+    try:
+        for index, plan in enumerate(plans):
+            progress.emit(root, "storyboard", 100.0 * index / total, f"shot {plan['shot_id']} ({index + 1} of {total})")
+            outcome = _run_shot(root, manifest, plan, decision.lane, model, candidates, made)
+            results.append(outcome)
+            if not outcome.get("ok"):
+                break
+            if outcome.get("keyframe"):
+                made[plan["shot_id"]] = outcome["keyframe"]
+    finally:
+        finished = len(results) == total and all(r.get("ok") for r in results)
+        progress.emit(root, "storyboard", 100.0 if finished else 100.0 * len(results) / max(total, 1),
+                      f"{len(results)} of {total} shots done" if total else "no shots", done=True)
     return {"ok": all(r.get("ok") for r in results), "lane": decision.lane, "model": model,
             "reason": decision.reason, "shots": results}
 
