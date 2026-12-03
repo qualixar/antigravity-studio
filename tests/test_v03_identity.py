@@ -341,3 +341,30 @@ def test_real_models_blank_image_has_no_faces() -> None:  # pragma: no cover - o
     fid = FaceIdentity()
     assert fid.available
     assert fid.embed_faces(Image.new("RGB", (320, 240), (90, 90, 90))) == []
+
+
+# --- lead safety additions (3 Dec) ----------------------------------------------------------------
+def _blend(a: tuple[float, ...], b: tuple[float, ...], w: float) -> tuple[float, ...]:
+    return tuple(w * x + (1 - w) * y for x, y in zip(a, b, strict=True))
+
+
+def test_calibration_never_goes_below_tau_floor() -> None:
+    # Separable data whose naive optimum would be a very low tau.
+    pos = [("a", _blend(unit(0), unit(2), 0.2), ANCHORS) for _ in range(20)]  # weak but true matches
+    neg = [("a", unit(3), ANCHORS) for _ in range(20)]  # strangers: cosine 0 to everyone
+    cal = idn.calibrate(pos, neg)
+    assert cal.tau >= idn.TAU_FLOOR
+
+
+def test_hand_lowered_tau_is_clamped_to_floor() -> None:
+    low = Calibration(tau=0.05, delta=0.0, far=0.0, recall=1.0, n_pos=20, n_neg=20)
+    weak_match = _blend(unit(0), unit(2), 0.25)  # cosine to anchor a ~0.32 < floor
+    out = idn.judge_embeddings([face(weak_match)], ["a"], {"a": [unit(0)]}, low)
+    assert out["characters"]["a"]["status"] == "FAIL"
+
+
+def test_weak_calibration_never_passes() -> None:
+    weak = Calibration(tau=0.5, delta=0.1, far=0.0, recall=0.80, n_pos=20, n_neg=20)
+    out = idn.judge_embeddings([face(unit(0))], ["a"], ANCHORS, weak)
+    assert out["characters"]["a"]["status"] == "UNSCORABLE"
+    assert out["status"] == "UNSCORABLE"

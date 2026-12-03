@@ -35,6 +35,10 @@ CALIBRATION_RECALL_MIN = 0.95
 DELTA_FLOOR = 0.0  # smallest allowed margin over the best rival character
 NO_RIVAL_FLOOR = -1.0  # cosine minimum, used as the rival score when a cast has one character
 THRESHOLD_EPS = 1e-6
+# Lead safety floor (3 Dec): OpenCV's published SFace same-person cosine threshold
+# (opencv/samples/dnn/face_detect.py). Calibration may only raise tau above it, never lower it.
+TAU_FLOOR = 0.363
+WEAK_CALIBRATION_REASON = "calibration did not reach 0 false accepts and 95% recall: a human must check"
 # Detector settings verified on real faces: score threshold, NMS threshold, top-K.
 DETECTOR_SCORE_THRESHOLD = 0.9
 DETECTOR_NMS_THRESHOLD = 0.3
@@ -140,7 +144,8 @@ def calibrate(
             f"calibration needs >= {MIN_CALIBRATION_SAMPLES} positives and negatives "
             f"(got {len(positives)} / {len(negatives)})")
     pos, neg = _calibration_points(positives), _calibration_points(negatives)
-    taus = sorted({s for s, _ in pos + neg} | {s + THRESHOLD_EPS for s, _ in neg} | {1.0 + THRESHOLD_EPS})
+    raw = {s for s, _ in pos + neg} | {s + THRESHOLD_EPS for s, _ in neg} | {1.0 + THRESHOLD_EPS}
+    taus = sorted({t for t in raw if t >= TAU_FLOOR} | {TAU_FLOOR})
     best: tuple[float, float, float] | None = None  # (recall, tau, delta)
     for tau in taus:
         blocked = [m for s, m in neg if s >= tau]
@@ -150,7 +155,8 @@ def calibrate(
         recall = sum(1 for s, m in pos if s >= tau and m >= delta) / len(pos)
         if best is None or recall > best[0]:
             best = (recall, tau, delta)
-    assert best is not None  # tau above every score always accepts nothing
+    if best is None:  # unreachable: tau above every score accepts nothing
+        raise RuntimeError("calibration search found no threshold")
     recall, tau, delta = best
     return Calibration(tau=round(tau, 6), delta=round(delta, 6), far=0.0, recall=round(recall, 4),
                        n_pos=len(pos), n_neg=len(neg))
@@ -193,10 +199,13 @@ def _judge_assigned(
            "scores": {c: None if s is None else round(s, 4) for c, s in scores.items()}}
     if cal is None:
         return {**out, "status": "UNSCORABLE", "reason": UNCALIBRATED_REASON}
-    if score >= cal.tau and margin >= cal.delta:
-        return {**out, "status": "PASS", "reason": f"score {score:.3f} >= tau {cal.tau}, margin {margin:.3f} >= delta {cal.delta}"}
-    why = f"score {score:.3f} < tau {cal.tau}" if score < cal.tau else f"margin {margin:.3f} < delta {cal.delta}"
-    return {**out, "status": "FAIL", "reason": why}
+    tau = max(cal.tau, TAU_FLOOR)  # a hand-edited calibration can never go below the floor
+    if score < tau or margin < cal.delta:
+        why = f"score {score:.3f} < tau {tau}" if score < tau else f"margin {margin:.3f} < delta {cal.delta}"
+        return {**out, "status": "FAIL", "reason": why}
+    if not cal.calibrated_ok:
+        return {**out, "status": "UNSCORABLE", "reason": WEAK_CALIBRATION_REASON}
+    return {**out, "status": "PASS", "reason": f"score {score:.3f} >= tau {tau}, margin {margin:.3f} >= delta {cal.delta}"}
 
 
 def _judge_extras(
@@ -208,7 +217,7 @@ def _judge_extras(
             continue
         scores = {c: s for c, s in all_scores(face.vector, anchors).items() if s is not None}
         best_id, best = max(scores.items(), key=lambda kv: kv[1], default=(None, None))
-        flagged = cal is not None and best is not None and best >= cal.tau
+        flagged = cal is not None and best is not None and best >= max(cal.tau, TAU_FLOOR)
         extras.append({**_face_json(idx, face), "best_match": best_id,
                        "score": None if best is None else round(best, 4), "flagged": flagged,
                        "reason": f"cast swap/extra face: matches {best_id}" if flagged else "unrelated extra face"})
