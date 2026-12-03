@@ -209,7 +209,9 @@ class FakeBackend:
         return self.faces
 
 
-def test_face_identity_with_injected_backend() -> None:
+def test_face_identity_with_injected_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGSTUDIO_YUNET_MODEL", raising=False)
+    monkeypatch.delenv("AGSTUDIO_SFACE_MODEL", raising=False)
     fid = FaceIdentity(backend=FakeBackend([face(unit(0))]))
     assert fid.available and fid.unavailable_reason is None
     res = fid.judge_face(Image.new("RGB", (64, 64)), ["a"], ANCHORS, CAL)
@@ -368,3 +370,26 @@ def test_weak_calibration_never_passes() -> None:
     out = idn.judge_embeddings([face(unit(0))], ["a"], ANCHORS, weak)
     assert out["characters"]["a"]["status"] == "UNSCORABLE"
     assert out["status"] == "UNSCORABLE"
+
+
+# --- multi-scale detection merge (live finding 3 Dec: YuNet misses close-ups at full size) -------
+def test_merge_detections_maps_back_to_full_size_and_drops_duplicates():
+    from antigravity_studio.identity import merge_detections
+
+    face_native = [100.0, 100.0, 50.0, 50.0] + [110.0, 120.0] * 5 + [0.91]
+    same_face_half = [50.0, 50.0, 25.0, 25.0] + [55.0, 60.0] * 5 + [0.95]  # detected at scale 0.5
+    other_face_half = [300.0, 300.0, 40.0, 40.0] + [310.0, 320.0] * 5 + [0.93]
+    rows = merge_detections([(1.0, [face_native]), (0.5, [same_face_half, other_face_half])])
+    assert len(rows) == 2
+    best = rows[0]
+    assert best[14] == 0.95  # the higher-scoring copy of the duplicate face wins
+    assert best[:4] == [100.0, 100.0, 50.0, 50.0]  # mapped back to full resolution
+    assert rows[1][:4] == [600.0, 600.0, 80.0, 80.0]
+
+
+def test_merge_detections_empty_and_iou_edge():
+    from antigravity_studio.identity import _iou, merge_detections
+
+    assert merge_detections([(1.0, []), (0.5, [])]) == []
+    assert _iou([0, 0, 0, 0], [0, 0, 0, 0]) == 0.0
+    assert _iou([0, 0, 10, 10], [20, 20, 10, 10]) == 0.0

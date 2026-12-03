@@ -43,6 +43,11 @@ WEAK_CALIBRATION_REASON = "calibration did not reach 0 false accepts and 95% rec
 DETECTOR_SCORE_THRESHOLD = 0.9
 DETECTOR_NMS_THRESHOLD = 0.3
 DETECTOR_TOP_K = 5000
+# Live finding (3 Dec): YuNet misses close-up faces at full 1024 px (6 of 22 real portraits), yet finds
+# them at 640 px. Detection runs at these long-side sizes (None = native) and the results are merged,
+# so both a close-up and a small face in a wide shot are found. Cropping always uses full resolution.
+DETECTION_SIDES: tuple[int | None, ...] = (None, 640, 320)
+DUPLICATE_IOU = 0.5
 ENV_YUNET = "AGSTUDIO_YUNET_MODEL"
 ENV_SFACE = "AGSTUDIO_SFACE_MODEL"
 UNCALIBRATED_REASON = "uncalibrated: run identity calibrate"
@@ -280,6 +285,35 @@ def _silence_cv2_logging() -> None:
         cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
 
 
+def _iou(a: Sequence[float], b: Sequence[float]) -> float:
+    ax, ay, aw, ah = a[:4]
+    bx, by, bw, bh = b[:4]
+    ix = max(0.0, min(ax + aw, bx + bw) - max(ax, bx))
+    iy = max(0.0, min(ay + ah, by + bh) - max(ay, by))
+    inter = ix * iy
+    union = aw * ah + bw * bh - inter
+    return inter / union if union > 0 else 0.0
+
+
+def merge_detections(per_scale: list[tuple[float, list[list[float]]]]) -> list[list[float]]:
+    """Map each scale's YuNet rows back to full resolution and drop overlapping duplicates.
+
+    A row is [x, y, w, h, 5 landmark pairs, score]; ``scale`` is detection size / full size. The
+    highest-scoring copy of a face wins.
+    """
+    rows: list[list[float]] = []
+    for scale, found in per_scale:
+        for row in found:
+            mapped = [v / scale for v in row[:14]] + [float(row[14])]
+            rows.append(mapped)
+    rows.sort(key=lambda r: r[14], reverse=True)
+    kept: list[list[float]] = []
+    for row in rows:
+        if all(_iou(row, k) < DUPLICATE_IOU for k in kept):
+            kept.append(row)
+    return kept
+
+
 class _CvBackend:
     """YuNet detector + SFace recogniser, created lazily on first use."""
 
@@ -296,6 +330,22 @@ class _CvBackend:
             str(self._yunet), "", size, DETECTOR_SCORE_THRESHOLD, DETECTOR_NMS_THRESHOLD, DETECTOR_TOP_K)
         self._recognizer = cv2.FaceRecognizerSF.create(str(self._sface), "")
 
+    def _detect_all_scales(self, rgb: Image.Image) -> list[list[float]]:
+        import numpy as np  # installed together with opencv
+
+        w, h = rgb.size
+        per_scale: list[tuple[float, list[list[float]]]] = []
+        for side in DETECTION_SIDES:
+            scale = 1.0 if side is None else min(1.0, side / max(w, h))
+            if side is not None and scale >= 1.0:
+                continue  # the native pass already covered this size
+            sw, sh = max(1, round(w * scale)), max(1, round(h * scale))
+            small = rgb if scale == 1.0 else rgb.resize((sw, sh), Image.Resampling.BILINEAR)
+            self._detector.setInputSize((sw, sh))
+            _, rows = self._detector.detect(np.ascontiguousarray(np.asarray(small)[:, :, ::-1]))
+            per_scale.append((scale, [] if rows is None else [list(map(float, r)) for r in rows]))
+        return merge_detections(per_scale)
+
     def embed(self, img: Image.Image) -> list[FaceEmbedding]:
         import numpy as np  # installed together with opencv
 
@@ -303,10 +353,9 @@ class _CvBackend:
         w, h = rgb.size
         bgr = np.ascontiguousarray(np.asarray(rgb)[:, :, ::-1])
         self._load((w, h))
-        self._detector.setInputSize((w, h))
-        _, rows = self._detector.detect(bgr)
         out: list[FaceEmbedding] = []
-        for row in [] if rows is None else rows:
+        for merged in self._detect_all_scales(rgb):
+            row = np.asarray(merged, dtype=np.float32)
             feature = self._recognizer.feature(self._recognizer.alignCrop(bgr, row)).flatten()
             out.append(FaceEmbedding(
                 box=tuple(float(v) for v in row[:4]),  # type: ignore[arg-type]
