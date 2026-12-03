@@ -260,9 +260,21 @@ def build_fake_vault() -> types.ModuleType:
     def image_verified(project_dir: Path, state: dict[str, Any], rel: str | None) -> tuple[bool, str]:
         return (bool(rel) and (Path(project_dir) / str(rel)).is_file()), "stub: file exists"
 
+    registered: list[dict[str, Any]] = []
+
+    def register_image(project_dir: Path, rel: str, *, artifact_id: str, stage: str, **extra: Any) -> dict[str, Any]:
+        entry = {"rel": rel, "artifact_id": artifact_id, "stage": stage, **extra}
+        registered.append(entry)
+        return entry
+
+    def make_artifact_id(prefix: str, *parts: str) -> str:
+        return "_".join((prefix, *parts)).lower()
+
     for fn in (character, product, style_bible, shot_refs, identity_block, anchors, record_keyframe,
-               record_take, choose_take, load_vault, load_state, image_verified):
+               record_take, choose_take, load_vault, load_state, image_verified, register_image,
+               make_artifact_id):
         setattr(mod, fn.__name__, fn)
+    mod.registered = registered
     return mod
 
 

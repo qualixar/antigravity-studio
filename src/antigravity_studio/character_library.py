@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import copy
 import importlib
-import shlex
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +22,7 @@ from antigravity_studio.hashing import (
     write_json_atomic,
 )
 from antigravity_studio.paths import user_data_dir
-from antigravity_studio.project_view import fix_input, project_path, safe_file
+from antigravity_studio.project_view import fix_input, project_path, safe_file, shell_quote
 from antigravity_studio.tool_registry import studio_tool
 
 LIBRARY_MANIFEST = "library.json"
@@ -152,6 +151,23 @@ def studio_library_list() -> dict[str, Any]:
     return {"ok": True, "characters": items}
 
 
+_VIEW_FLAGS = {"front": "--front", "three_quarter": "--three-quarter", "profile": "--profile"}
+
+
+def _register_command(root: Path, cid: str, manifest: dict[str, Any]) -> str:
+    """The complete ``agstudio cast create`` line that registers the copied character (name, identity, views)."""
+    entry = manifest.get("entry") if isinstance(manifest.get("entry"), dict) else {}
+    name = str(entry.get("name") or manifest.get("name") or cid)
+    parts = ["agstudio cast create", "--project-dir", shell_quote(str(root)), "--cid", shell_quote(cid),
+             "--name", shell_quote(name), "--identity-block", shell_quote(str(entry.get("identity_block") or name))]
+    views = entry.get("views") if isinstance(entry.get("views"), dict) else {}
+    for slot, flag in _VIEW_FLAGS.items():
+        rel = views.get(slot)
+        if isinstance(rel, str) and rel:
+            parts += [flag, shell_quote(str(root / rel))]
+    return " ".join(parts)
+
+
 @studio_tool("studio_library_use", ("library", "use"))
 def studio_library_use(*, project_dir: str, cid: str) -> dict[str, Any]:
     """Copy a library character's files into the project's cast/ folder and return how to register it."""
@@ -172,7 +188,7 @@ def studio_library_use(*, project_dir: str, cid: str) -> dict[str, Any]:
         if not dest.exists():
             copy_file_atomic(source, dest)
         copied.append(f"{PROJECT_CAST_DIR}/{name}")
-    command = f"agstudio cast create --project-dir {shlex.quote(str(root))} --cid {shlex.quote(cid)}"
+    command = _register_command(root, cid, manifest)
     return {"ok": True, "cid": cid, "files": copied, "entry": manifest.get("entry", {}),
-            "register": {"command": command, "note": "Pass the entry above as the character; this tool "
+            "register": {"command": command, "note": "Run this command to register the character; this tool "
                          "copies files only and does not edit the manifest."}}

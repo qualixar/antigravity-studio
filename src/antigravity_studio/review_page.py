@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 import html
 import io
-import shlex
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +22,9 @@ from antigravity_studio.project_view import (
     load_manifest,
     number,
     project_path,
+    report_judgements,
     safe_file,
+    shell_quote,
     shots_of,
 )
 from antigravity_studio.tool_registry import studio_tool
@@ -66,7 +67,7 @@ def _thumb_uri(path: Path) -> str | None:
 
 
 def _cmd(project: str, template: str, **names: str) -> str:
-    return template.format(project=project, **{k: shlex.quote(v) for k, v in names.items()})
+    return template.format(project=project, **{k: shell_quote(v) for k, v in names.items()})
 
 
 def _score(value: Any) -> str:
@@ -110,13 +111,16 @@ def _takes_table(shot: dict[str, Any], project: str, shot_id: str) -> str:
             + "".join(rows) + "</table>")
 
 
-def _judgements_for(shot: dict[str, Any]) -> list[dict[str, Any]]:
+def _judgements_for(project_dir: Path, shot: dict[str, Any]) -> list[dict[str, Any]]:
     from_shot = judgements_of(shot)
     if from_shot:
         return from_shot
     from_kf = judgements_of(keyframe_of(shot))
     if from_kf:
         return from_kf
+    from_report = report_judgements(project_dir, shot)  # the saved Gate 2A report for this exact keyframe
+    if from_report:
+        return from_report
     for take in reversed([t for t in (shot.get("takes") or []) if isinstance(t, dict)]):
         found = judgements_of(take)
         if found:
@@ -137,7 +141,7 @@ def _shot_card(project_dir: Path, shot: dict[str, Any]) -> str:
 
 
 def _shot_section(project_dir: Path, shot: dict[str, Any]) -> str:
-    project = shlex.quote(str(project_dir))
+    project = shell_quote(str(project_dir))
     shot_id = str(shot.get("id", "?"))
     approve = _cmd(project, "agstudio storyboard approve --project-dir {project} --shot-ids {shot}", shot=shot_id)
     reshoot = _cmd(project, "agstudio shot reshoot --project-dir {project} --shot-id {shot} --reason \"describe what to fix\"", shot=shot_id)
@@ -145,7 +149,7 @@ def _shot_section(project_dir: Path, shot: dict[str, Any]) -> str:
     return (
         f"<section id=\"shot-{_e(shot_id)}\"><h2>Shot {_e(shot_id)}</h2>"
         f"<p class=\"meta\">{_e(shot.get('duration_sec', ''))} s. {_e(prompt) if prompt else ''}</p>"
-        + _judgement_rows(_judgements_for(shot))
+        + _judgement_rows(_judgements_for(project_dir, shot))
         + _takes_table(shot, project, shot_id)
         + f"<p>Approve the keyframe:</p><code>{_e(approve)}</code>"
         + f"<p>Reshoot this shot only:</p><code>{_e(reshoot)}</code></section>"

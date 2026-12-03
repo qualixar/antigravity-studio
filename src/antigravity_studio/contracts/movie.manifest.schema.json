@@ -873,6 +873,39 @@
           "trim_in_sec": {
             "type": "number",
             "minimum": 0
+          },
+          "shot_kind": {
+            "type": "string",
+            "enum": [
+              "generic",
+              "avatar"
+            ]
+          },
+          "video_model": {
+            "type": "string"
+          },
+          "keyframe_prompt": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          },
+          "video_prompt": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          },
+          "avoid": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
           }
         }
       }
@@ -888,6 +921,20 @@
     },
     "cuts": {
       "$ref": "#/$defs/cuts"
+    },
+    "forbidden_prompt_terms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "forbidden_terms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     }
   }
 }

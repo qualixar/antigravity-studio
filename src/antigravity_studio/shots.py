@@ -114,7 +114,7 @@ def _lint_video(manifest: dict[str, Any], shot: dict[str, Any], prompt: str, mod
     known = model in model_caps.MODEL_CAPS
     result = prompt_lint.lint_prompt(
         prompt, model_id=model if known else None, ref_counts=counts if known else None,
-        forbidden_terms=tuple(str(t) for t in manifest.get("forbidden_terms") or ()))
+        forbidden_terms=prompt_lint.manifest_forbidden_terms(manifest), shot_kind=prompt_lint.shot_kind_of(shot))
     if not result.ok:
         raise fix_input("prompt_lint_failed", f"The video prompt for {shot['id']} failed its checks.",
                         "Fix the prompt in the project file, then run the shot again.",
@@ -312,6 +312,8 @@ def choose_take(
 
 def bridge(project_dir: Path | str, shot_id: str) -> dict[str, Any]:
     """Save the chosen take's lossless last frame as keyframes/<shot>_last.png with a receipt."""
+    from antigravity_studio import vault
+
     root = Path(project_dir).expanduser()
     shot = get_shot(load_manifest(root), shot_id)
     take = chosen_take(shot)
@@ -332,5 +334,7 @@ def bridge(project_dir: Path | str, shot_id: str) -> dict[str, Any]:
                "frame_sha256": info["sha256"], "t_sec": info["t_sec"], "created_at": utc_now_iso()}
     receipt_rel = f"receipts/frame_bridge/{shot_id}_last.json"
     write_json_atomic(resolve_rel(root, receipt_rel), receipt)
+    vault.register_image(root, rel, artifact_id=vault.make_artifact_id("bridge", shot_id), stage="frame_bridge",
+                         tool="ffmpeg", model="last-frame", notes=f"last frame of take {take.get('id')}")
     return {"ok": True, "shot_id": shot_id, "path": rel, "sha256": info["sha256"], "t_sec": info["t_sec"],
             "receipt": receipt_rel}

@@ -6,14 +6,28 @@ field exists. Nothing in this module writes.
 
 from __future__ import annotations
 
+import os
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Any
 
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
-from antigravity_studio.hashing import read_json, safe_resolve_inside
+from antigravity_studio.hashing import read_json, safe_resolve_inside, sha256_file
 
 MANIFEST_NAMES = ("movie.manifest.json", "faceless.manifest.json")
+# Take gates name the face check "face_identity"; the review page and Gate 2A call it "face".
+DIMENSION_ALIASES = {"face_identity": "face"}
 DEFAULT_SHOT_SEC = 5.0
+
+
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+def shell_quote(value: str) -> str:
+    """Quote one argument for the shell the user pastes it into: cmd/PowerShell on Windows, POSIX otherwise."""
+    return subprocess.list2cmdline([value]) if _is_windows() else shlex.quote(value)
 
 
 def fix_input(code: str, message: str, action: str) -> StudioError:
@@ -91,11 +105,47 @@ def judgements_of(holder: dict[str, Any]) -> list[dict[str, Any]]:
             out.extend(dict(v) for v in raw if isinstance(v, dict))
         if out:
             break
-    return out
+    return [{**j, "dimension": DIMENSION_ALIASES.get(str(j.get("dimension")), j.get("dimension"))} for j in out]
 
 
-def candidate_score(shot: dict[str, Any], rel: str) -> float | None:
-    """Best available score for a keyframe: its own ``score``, a matching candidate's, or the mean judgement."""
+def keyframe_report(project_dir: Path, shot: dict[str, Any]) -> dict[str, Any] | None:
+    """The saved Gate 2A report for the shot's current keyframe, or None when absent or out of date.
+
+    The report is only trusted when it names this keyframe and its sha256 matches the file on disk.
+    """
+    from antigravity_studio import keyframe_gate  # lazy: pulls in the Google and face modules
+
+    rel = keyframe_rel(shot)
+    image = safe_file(project_dir, rel)
+    shot_id = shot.get("id")
+    if rel is None or image is None or not isinstance(shot_id, str):
+        return None
+    report_file = safe_file(project_dir, keyframe_gate.report_rel(shot_id, rel))
+    if report_file is None:
+        return None
+    try:
+        report = read_json(report_file)
+        fresh = (isinstance(report, dict) and report.get("keyframe") == rel
+                 and report.get("sha256") == sha256_file(image))
+    except (OSError, ValueError):
+        return None
+    return report if fresh else None
+
+
+def report_judgements(project_dir: Path, shot: dict[str, Any]) -> list[dict[str, Any]]:
+    """The five Gate 2A judgements from the saved report, normalised like ``judgements_of``."""
+    report = keyframe_report(project_dir, shot)
+    return judgements_of({"judgements": report.get("judgements")}) if report else []
+
+
+def _mean(items: list[dict[str, Any]]) -> float | None:
+    scores = [s for s in (number(j.get("score")) for j in items) if s is not None]
+    return sum(scores) / len(scores) if scores else None
+
+
+def candidate_score(shot: dict[str, Any], rel: str, project_dir: Path | None = None) -> float | None:
+    """Best available score for a keyframe: its own ``score``, a matching candidate's, the saved Gate 2A
+    report's mean (when ``project_dir`` is given and the report matches the file), or the mean judgement."""
     kf = keyframe_of(shot)
     own = number(kf.get("score"))
     if own is not None:
@@ -105,8 +155,11 @@ def candidate_score(shot: dict[str, Any], rel: str) -> float | None:
             found = number(cand.get("score"))
             if found is not None:
                 return found
-    scores = [s for s in (number(j.get("score")) for j in judgements_of(kf)) if s is not None]
-    return sum(scores) / len(scores) if scores else None
+    if project_dir is not None and rel == keyframe_rel(shot):
+        found = _mean(report_judgements(project_dir, shot))
+        if found is not None:
+            return found
+    return _mean(judgements_of(kf))
 
 
 def safe_file(project_dir: Path, rel: Any) -> Path | None:

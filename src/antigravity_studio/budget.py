@@ -52,7 +52,8 @@ def _load(project_dir: Path) -> dict[str, Any]:
 
 
 def _spent(entries: list[dict[str, Any]]) -> float:
-    return round(sum(float(e.get("usd", 0.0)) for e in entries), 6)
+    """Money counted against the cap: released reservations stay in the history but cost nothing."""
+    return round(sum(float(e.get("usd", 0.0)) for e in entries if not e.get("released")), 6)
 
 
 def _summary(data: dict[str, Any]) -> dict[str, Any]:
@@ -118,5 +119,25 @@ def check_and_reserve(
         entry = {"ts": now or utc_now_iso(), "stage": stage, "model": model, "usd": amount,
                  "estimate": estimate, "lane": lane}
         data = {**data, "entries": [*data["entries"], entry]}
+        _save(project_dir, data)
+        return {**_summary(data), "reservation": dict(entry)}
+
+
+def release(project_dir: Path, reservation: dict[str, Any]) -> dict[str, Any]:
+    """Give back a reservation whose paid call failed before Google accepted it (never after it was accepted).
+
+    ``reservation`` is the ``"reservation"`` value ``check_and_reserve`` returned. The entry stays in the
+    history marked ``released`` and stops counting against the cap. Releasing twice, or an entry that is not
+    there, changes nothing, and two identical reservations are given back one at a time.
+    """
+    with project_lock(project_dir):
+        data = _load(project_dir)
+        entries = data["entries"]
+        index = next((i for i in range(len(entries) - 1, -1, -1)
+                      if not entries[i].get("released") and entries[i] == dict(reservation)), None)
+        if index is None:
+            return _summary(data)
+        entries = [*entries[:index], {**entries[index], "released": True}, *entries[index + 1:]]
+        data = {**data, "entries": entries}
         _save(project_dir, data)
         return _summary(data)

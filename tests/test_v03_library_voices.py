@@ -136,7 +136,7 @@ class _Fake:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 fake.requests.append({"path": self.path, "key": self.headers.get("x-goog-api-key"),
-                                      "body": json.loads(body)})
+                                      "revision": self.headers.get("Api-Revision"), "body": json.loads(body)})
                 status = fake.statuses.pop(0) if fake.statuses else 200
                 payload = fake.reply if status == 200 else {"error": {"status": "UNAVAILABLE"}}
                 raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()

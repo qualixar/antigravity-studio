@@ -124,3 +124,36 @@ def test_concurrent_reservations_never_pass_the_cap(tmp_path):
         t.join()
     assert outcomes.count(True) == 10
     assert budget.status(tmp_path)["spent_usd"] == pytest.approx(1.0)
+
+
+def test_release_gives_back_a_reservation_exactly_once(tmp_path):
+    """Review LOW 22: a call that failed before Google accepted it must not eat the cap."""
+    budget.set_cap(tmp_path, 2.0)
+    first = budget.check_and_reserve(tmp_path, "video", "m", 1.05, now="2026-12-03T10:00:00Z")
+    second = budget.check_and_reserve(tmp_path, "video", "m", 0.5, now="2026-12-03T10:01:00Z")
+    assert second["spent_usd"] == pytest.approx(1.55)
+    after = budget.release(tmp_path, first["reservation"])
+    assert after["spent_usd"] == pytest.approx(0.5) and after["remaining_usd"] == pytest.approx(1.5)
+    again = budget.release(tmp_path, first["reservation"])  # a second release changes nothing
+    assert again["spent_usd"] == pytest.approx(0.5)
+    data = json.loads((tmp_path / ".studio" / "budget.json").read_text(encoding="utf-8"))
+    assert data["spent_usd"] == pytest.approx(0.5) and len(data["entries"]) == 2  # the history is kept
+    assert data["entries"][0]["released"] is True and "released" not in data["entries"][1]
+    budget.check_and_reserve(tmp_path, "video", "m", 1.4)  # the freed money is spendable again
+    with pytest.raises(StudioError):
+        budget.check_and_reserve(tmp_path, "video", "m", 0.2)
+
+
+def test_release_of_two_identical_reservations_frees_one_at_a_time(tmp_path):
+    a = budget.check_and_reserve(tmp_path, "image", "m", 0.1, now="2026-12-03T10:00:00Z")["reservation"]
+    b = budget.check_and_reserve(tmp_path, "image", "m", 0.1, now="2026-12-03T10:00:00Z")["reservation"]
+    assert a == b
+    assert budget.release(tmp_path, a)["spent_usd"] == pytest.approx(0.1)
+    assert budget.release(tmp_path, b)["spent_usd"] == pytest.approx(0.0)
+
+
+def test_release_of_an_unknown_reservation_is_a_no_op(tmp_path):
+    budget.check_and_reserve(tmp_path, "image", "m", 0.1)
+    out = budget.release(tmp_path, {"ts": "x", "stage": "image", "model": "m", "usd": 0.1, "lane": "K"})
+    assert out["spent_usd"] == pytest.approx(0.1)
+    assert budget.release(tmp_path / "empty", {"usd": 1})["spent_usd"] == 0.0

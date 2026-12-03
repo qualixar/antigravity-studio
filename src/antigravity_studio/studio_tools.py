@@ -13,12 +13,12 @@ import math
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import stage_graph, vault
+from antigravity_studio import lanes, stage_graph, vault
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.hashing import safe_resolve_inside
 from antigravity_studio.tool_registry import studio_tool
 
-IMAGE_MODEL = "gemini-3.1-flash-image"
+CAST_IMAGES = 4  # one turnaround sheet plus three single-angle plates
 CHARACTER_SLOTS = vault.CHARACTER_VIEWS
 GREY = "on a plain neutral grey seamless background, even soft light, no text, no props, no other people"
 _VIEW_PROMPTS = {
@@ -33,6 +33,33 @@ def _fix(code: str, message: str, action: str) -> StudioError:
     return StudioError(StudioFailure(ErrorClass.FIX_INPUT, code, message, action, {"kind": "edit_input"}))
 
 
+def _check_id(kind: str, value: str) -> None:
+    """Validate a vault id before anything is imported or generated (review MEDIUM 17)."""
+    if not vault.is_valid_id(value):
+        raise _fix("bad_id", f"'{value}' is not a valid {kind} id.",
+                   "Use 2 to 64 lowercase letters, digits, - or _, starting with a letter or digit, for example rudra.")
+
+
+def _image_route(confirmed_paid: bool) -> Any:
+    """The lane router's decision for the 'image' stage (the user's lane order, key and paid-confirmation rules)."""
+    from antigravity_studio import production_common
+
+    return production_common.decide_route("image", confirmed_paid=confirmed_paid)
+
+
+def _needs_confirmation(decision: Any, images: int) -> dict[str, Any]:
+    from antigravity_studio import pricing
+
+    try:
+        usd: float | None = pricing.estimate(decision.model, images=images).usd if decision.model else None
+    except ValueError:
+        usd = None
+    return {"ok": False, "needs_confirmation": True, "lane": decision.lane, "model": decision.model,
+            "usd": usd, "reason": decision.reason,
+            "next_step": "This will spend money on your Google key. Run the same command again with "
+                         "--confirmed-paid to go ahead, or supply the images yourself."}
+
+
 def _suffix(source: str) -> str:
     return Path(source).suffix.lower() or ".png"
 
@@ -43,9 +70,9 @@ def _import_and_receipt(project_dir: Path, source: str, rel: str, *, aid: str, s
     return rel
 
 
-def _generate(project_dir: Path, prompt: str, rel: str, refs: list[Path], aspect: str) -> None:
+def _generate(project_dir: Path, prompt: str, rel: str, refs: list[Path], aspect: str, model: str) -> None:
     media = importlib.import_module("antigravity_studio.google_media")
-    result = media.generate_image(prompt=prompt, reference_paths=refs, model=IMAGE_MODEL,
+    result = media.generate_image(prompt=prompt, reference_paths=refs, model=model,
                                   out_path=safe_resolve_inside(project_dir, rel), aspect=aspect,
                                   project_dir=project_dir)
     if not result.get("ok"):
@@ -81,13 +108,23 @@ def _touch(project_dir: Path, node: str) -> None:
 def studio_cast_create(
     *, project_dir: str, cid: str, name: str, identity_block: str, negative_prompt: str = "",
     voice_id: str | None = None, front: str | None = None, three_quarter: str | None = None,
-    profile: str | None = None, generate: bool = False,
+    profile: str | None = None, generate: bool = False, confirmed_paid: bool = False,
 ) -> dict[str, Any]:
-    """Create or update a character: identity text, up to three single-angle plates on grey, optional generation."""
+    """Create or update a character: identity text, up to three single-angle plates on grey, optional generation.
+
+    With generate the lane router decides: your own Google key (lane K) makes the images, any other lane writes
+    the prompts for you to run there, and a paid fallback waits for --confirmed-paid before it spends.
+    """
     root = Path(project_dir).expanduser()
+    _check_id("character", cid)
     if not identity_block.strip():
         raise _fix("identity_block_empty", "A character needs a written identity block.",
                    "Describe face, hair, build and age in identity_block.")
+    decision = _image_route(confirmed_paid) if generate else None
+    if decision is not None and decision.requires_confirmation:
+        return _needs_confirmation(decision, CAST_IMAGES)
+    make_images = decision is not None and decision.lane == "K"
+    model = (decision.model if decision is not None else None) or lanes.DEFAULT_IMAGE_MODEL
     try:
         existing = vault.character(root, cid)
     except (KeyError, FileNotFoundError):
@@ -100,19 +137,19 @@ def studio_cast_create(
                                               aid=vault.make_artifact_id("cast", cid, slot), stage="cast")
     sheet = existing.get("turnaround_sheet")
     prompts = _cast_prompts(cid, name, identity_block, negative_prompt)
-    if generate:
+    if make_images:
         sheet_rel = f"cast/{cid}_turnaround.png"
-        _generate(root, prompts["turnaround"], sheet_rel, [], "16:9")
+        _generate(root, prompts["turnaround"], sheet_rel, [], "16:9", model)
         vault.register_image(root, sheet_rel, artifact_id=vault.make_artifact_id("cast", cid, "sheet"), stage="cast",
-                             model=IMAGE_MODEL)
+                             model=model)
         sheet = sheet_rel
         for slot in CHARACTER_SLOTS:
             if slot in views:
                 continue
             rel = f"cast/{cid}_{slot}.png"
-            _generate(root, prompts[slot], rel, [safe_resolve_inside(root, sheet_rel)], "3:4")
+            _generate(root, prompts[slot], rel, [safe_resolve_inside(root, sheet_rel)], "3:4", model)
             vault.register_image(root, rel, artifact_id=vault.make_artifact_id("cast", cid, slot), stage="cast",
-                                 model=IMAGE_MODEL)
+                                 model=model)
             views[slot] = rel
     entry = {**existing, "id": cid, "name": name, "identity_block": identity_block, "negative_prompt": negative_prompt,
              "voice_id": voice_id, "turnaround_sheet": sheet, "views": views, "approved": False}
@@ -125,6 +162,12 @@ def studio_cast_create(
         result["next_step"] = f"Create the missing views {missing} (see {result['handoff_prompts']}), then run cast create again."
     else:
         result["next_step"] = f"Look at the views, then run cast approve for {cid}."
+    if decision is not None:
+        result["lane"], result["generated"] = decision.lane, make_images
+        if not make_images and missing:
+            result["next_step"] = (f"Your lane order sends this step to lane {decision.lane}, which the studio does not "
+                                   f"drive for cast images: make the images from {result['handoff_prompts']}, "
+                                   "then run cast create again with them.")
     return result
 
 
@@ -212,6 +255,7 @@ def studio_product_create(
 ) -> dict[str, Any]:
     """Create or update a product: exact logo text, colours, invariants, watch box and its reference views."""
     root = Path(project_dir).expanduser()
+    _check_id("product", pid)
     try:
         existing = vault.product(root, pid)
     except (KeyError, FileNotFoundError):
@@ -244,6 +288,7 @@ def studio_location_create(
 ) -> dict[str, Any]:
     """Create or update a location with its description, landmarks and plate images."""
     root = Path(project_dir).expanduser()
+    _check_id("location", lid)
     rels = [
         _import_and_receipt(root, src, f"locations/{lid}_{i}{_suffix(src)}",
                             aid=vault.make_artifact_id("plate", lid, str(i)), stage="plate")

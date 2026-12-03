@@ -41,6 +41,11 @@ _COLLECTIONS = {"character": "characters", "product": "products", "location": "l
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 
 
+def is_valid_id(value: object) -> bool:
+    """True for a vault id: lowercase letters, digits, - and _, 2 to 64 characters."""
+    return isinstance(value, str) and _ID_RE.match(value) is not None
+
+
 # --------------------------------------------------------------------------- manifest access
 
 
@@ -479,8 +484,9 @@ def choose_take(project_dir: Path, shot_id: str, take_id: str) -> dict[str, Any]
     if not src.is_file() or sha256_file(src) != take.get("sha256"):
         raise ValueError(f"take '{take_id}' is missing or changed since it was recorded")
     out_rel = shot.get("output_path")
-    if out_rel and Path(out_rel).as_posix() != take["path"]:
-        copy_file_atomic(src, safe_resolve_inside(project_dir, out_rel))
+    if out_rel:
+        if Path(out_rel).as_posix() != take["path"]:
+            copy_file_atomic(src, safe_resolve_inside(project_dir, out_rel))
         reset_retry_budget(project_dir, shot_id)
         register_image(project_dir, out_rel, artifact_id=shot_id, stage="shot", tool=f"vault:{take.get('lane', '')}",
                        model=str(take.get("model", "")), notes=f"chosen take {take_id}")
