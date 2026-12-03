@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any
 
@@ -73,7 +74,7 @@ def validate_movie_manifest(manifest: Any) -> dict[str, Any]:
 
     languages = set(manifest["languages"])
     cast: dict[str, dict[str, Any]] = {}
-    for member in manifest["cast_vault"]:
+    for member in manifest.get("cast_vault", []):
         cid = member["id"]
         if cid in cast:
             issues.append(f"Duplicate cast id: {cid}")
@@ -83,6 +84,11 @@ def validate_movie_manifest(manifest: Any) -> dict[str, Any]:
         stray = sorted(set(member["voice_profiles"]) - languages)
         if stray:
             warnings.append(f"cast:{cid}: voice profiles {stray} are not in the movie's languages")
+    vault = manifest.get("asset_vault") or {}
+    for member in vault.get("characters", []):
+        cast.setdefault(member["id"], member)  # a legacy cast_vault entry mirrored into the vault wins
+    product_ids = {p["id"] for p in vault.get("products", [])}
+    location_ids = {loc["id"] for loc in vault.get("locations", [])}
 
     scenes = sorted(manifest["scenes"], key=lambda s: int(s["order"]))
     scene_order = {s["id"]: int(s["order"]) for s in scenes}
@@ -132,13 +138,22 @@ def validate_movie_manifest(manifest: Any) -> dict[str, Any]:
                 issues.append(f"{sid}: unknown cast_ref '{ref}' (cast vault: {sorted(cast)})")
             used_cast.add(ref)
 
+        for ref in shot.get("characters", []):
+            if ref not in cast:
+                issues.append(f"{sid}: unknown character '{ref}' (vault: {sorted(cast)})")
+        for ref in shot.get("products", []):
+            if ref not in product_ids:
+                issues.append(f"{sid}: unknown product '{ref}' (vault: {sorted(product_ids)})")
+        if shot.get("location") and shot["location"] not in location_ids:
+            issues.append(f"{sid}: unknown location '{shot['location']}' (vault: {sorted(location_ids)})")
+
         for n, line in enumerate(shot["dialogue_lines"]):
             who, lang = line["character"], line["lang"]
             where = f"{sid}.dialogue_lines[{n}]"
             if who not in cast:
                 issues.append(f"{where}: unknown character '{who}'")
             else:
-                if lang not in cast[who]["voice_profiles"]:
+                if "voice_profiles" in cast[who] and lang not in cast[who]["voice_profiles"]:
                     issues.append(f"{where}: '{who}' has no '{lang}' voice profile")
                 if who not in shot["cast_refs"]:
                     warnings.append(f"{where}: '{who}' speaks off-screen (not in cast_refs)")
@@ -191,3 +206,49 @@ def validate_movie_manifest(manifest: Any) -> dict[str, Any]:
             "target_lufs": target_lufs(manifest),
         },
     }
+
+
+def apply_edl(manifest: dict[str, Any], edl: dict[str, Any] | None) -> dict[str, Any]:
+    """Return a copy of ``manifest`` with a director's edit list applied (never touches native dialogue).
+
+    ``edl`` = {"order": [shot ids] | None, "trims": {shot id: {"in": sec, "out": sec}}}. Shots left out of
+    ``order`` are dropped. A trim that would cut into a dialogue line or a sound cue raises ValueError.
+    """
+    out = copy.deepcopy(manifest)
+    if not edl:
+        return out
+    by_id = {s["id"]: s for s in out["shots"]}
+    order = edl.get("order")
+    if order is not None:
+        unknown = [i for i in order if i not in by_id]
+        if unknown or len(set(order)) != len(order):
+            raise ValueError(f"order must list known shot ids once each (unknown: {unknown})")
+        out["shots"] = [by_id[i] for i in order]
+        for n, shot in enumerate(out["shots"], start=1):
+            shot["order"] = n
+    for sid, trim in (edl.get("trims") or {}).items():
+        if sid not in by_id:
+            raise ValueError(f"trim for unknown shot '{sid}'")
+        _apply_trim(by_id[sid], float(trim.get("in", 0.0)), trim.get("out"))
+    return out
+
+
+def _apply_trim(shot: dict[str, Any], t_in: float, t_out_raw: Any) -> None:
+    sid, full = shot["id"], float(shot["duration_sec"])
+    t_out = full if t_out_raw is None else float(t_out_raw)
+    if not 0.0 <= t_in < t_out <= full + 1e-6:
+        raise ValueError(f"{sid}: trim must satisfy 0 <= in < out <= {full}")
+    for line in shot["dialogue_lines"]:
+        if t_in > float(line["start_sec"]) or t_out < estimate_line_end(line, full):
+            raise ValueError(f"{sid}: trim would cut the dialogue line at {line['start_sec']}s")
+    for cue in shot["sfx_cues"]:
+        if not t_in <= float(cue["at_sec"]) < t_out:
+            raise ValueError(f"{sid}: trim would cut the sound cue '{cue['id']}'")
+    for line in shot["dialogue_lines"]:
+        line["start_sec"] = round(float(line["start_sec"]) - t_in, 3)
+        if "end_sec" in line:
+            line["end_sec"] = round(float(line["end_sec"]) - t_in, 3)
+    for cue in shot["sfx_cues"]:
+        cue["at_sec"] = round(float(cue["at_sec"]) - t_in, 3)
+    shot["trim_in_sec"] = round(float(shot.get("trim_in_sec", 0.0)) + t_in, 3)
+    shot["duration_sec"] = round(t_out - t_in, 3)

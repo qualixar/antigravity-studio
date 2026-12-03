@@ -358,6 +358,14 @@ def record_user_review(
     expected_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Record SHA-256-bound user approval or creative direction feedback for a produced artifact."""
+    from antigravity_studio import manifest_router
+
+    routed = manifest_router.route(
+        "review_step", project_dir, artifact_id=artifact_id, approved=approved, feedback=feedback,
+        expected_sha256=expected_sha256,
+    )
+    if routed is not None:
+        return routed
     try:
         aid = validate_artifact_id(artifact_id)
     except ValueError as exc:
@@ -530,12 +538,22 @@ def gates_report_is_fresh_and_valid(
 
 def compute_next_step(project_dir: Path) -> dict[str, Any]:
     """Deterministically compute the exact next incomplete or unverified production stage under lock."""
+    from antigravity_studio import manifest_router
+
+    routed = manifest_router.route("next_step", project_dir)
+    if routed is not None:
+        return routed
     with project_lock(project_dir):
         return compute_next_step_locked(project_dir)
 
 
 def summarize_status(project_dir: Path) -> dict[str, Any]:
     """Return structured SHA-256 verified artifact summary from one consistent locked snapshot."""
+    from antigravity_studio import manifest_router
+
+    routed = manifest_router.route("status", project_dir)
+    if routed is not None:
+        return routed
     with project_lock(project_dir):
         manifest_path = project_dir / "studio.manifest.json"
         if not manifest_path.is_file():

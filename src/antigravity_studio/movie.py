@@ -38,6 +38,7 @@ from antigravity_studio.movie_manifest import (
 )
 from antigravity_studio.movie_template import TEMPLATES, build_rudra_template
 from antigravity_studio.state import artifact_valid_on_disk, load_state
+from antigravity_studio.vault import image_verified
 
 SCAFFOLD_DIRS = ("cast", "shots", "audio", "dialogue", "sfx", "captions", "receipts", "verification", "exports", "seo")
 GENERATIVE_TOOLS = frozenset({"google_flow", "project_genie"})
@@ -66,7 +67,7 @@ def render_prompts_markdown(manifest: dict[str, Any]) -> str:
         "",
         "## Cast Vault posters",
     ]
-    for member in manifest["cast_vault"]:
+    for member in manifest.get("cast_vault", []):
         out += [
             "",
             f"### {member['name']} -> `{member['reference_images'][0]}`",
@@ -141,7 +142,10 @@ def movie_status(project_dir: Path) -> dict[str, Any]:
         return {"ok": False, "error": "Movie manifest invalid", "issues": check["issues"]}
     state = load_state(project_dir)
     missing_refs = [
-        ref for m in manifest["cast_vault"] for ref in m["reference_images"] if not (project_dir / ref).is_file()
+        ref
+        for m in manifest.get("cast_vault", [])
+        for ref in m["reference_images"]
+        if not image_verified(project_dir, state, ref)[0]
     ]
     shots = {
         s["id"]: artifact_valid_on_disk(project_dir, state, s["id"], s["output_path"]) for s, _ in shot_timeline(manifest)
@@ -226,14 +230,15 @@ def run_movie_cast_check(project_dir: Path) -> dict[str, Any]:
         frames[sid] = grabbed[1]
 
     characters: dict[str, Any] = {}
-    for member in manifest["cast_vault"]:
+    for member in manifest.get("cast_vault", []):
         cid = member["id"]
         refs: list[Path] = []
         ref_hashes: dict[str, str] = {}
         for rel in member["reference_images"]:
             path = safe_resolve_inside(project_dir, rel)
-            if not path.is_file():
-                issues.append(f"{cid}: reference image missing ({rel})")
+            ref_ok, why = image_verified(project_dir, state, rel)
+            if not ref_ok:
+                issues.append(f"{cid}: reference image {why} ({rel})")
                 continue
             if _image_luma_stddev(path) < 4.0:
                 issues.append(f"{cid}: reference image is blank/solid ({rel})")
@@ -265,7 +270,7 @@ def run_movie_cast_check(project_dir: Path) -> dict[str, Any]:
     report = {
         **gate,
         "passed": passed,
-        "summary": f"{len(characters)}/{len(manifest['cast_vault'])} character strips, "
+        "summary": f"{len(characters)}/{len(manifest.get('cast_vault', []))} character strips, "
         f"{len(frames)}/{len(manifest['shots'])} shots verified, {len(issues)} issue(s).",
         "metrics": {"characters": characters, "shots_verified": sorted(frames)},
         "issues": issues,

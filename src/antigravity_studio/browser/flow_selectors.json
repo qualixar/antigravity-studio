@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "captured_on": null,
+  "flow_ui_version": null,
+  "flow_url": "https://labs.google/fx/tools/flow",
+  "note": "Locators are filled in during the live capture session with the account owner (read-only DOM capture, no generation without a human click). Until captured_on is set, every value below stays null and browser selftest reports 'not captured yet'. A locator is {\"by\": \"role\"|\"text\"|\"label\", \"value\": \"<role or text>\", \"name\": \"<accessible name or null>\"}; option locators may use the placeholder {value}.",
+  "selectors": {
+    "prompt_box": null,
+    "generate_button": null,
+    "ingredient_input": null,
+    "model_picker": null,
+    "model_option": null,
+    "aspect_picker": null,
+    "aspect_option": null,
+    "duration_picker": null,
+    "duration_option": null,
+    "result_card": null,
+    "download_button": null,
+    "download_720p": null,
+    "download_360p": null,
+    "download_4k_upscaled": null
+  }
+}

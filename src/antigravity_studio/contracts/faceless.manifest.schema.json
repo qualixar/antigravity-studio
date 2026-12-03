@@ -1,0 +1,526 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qualixar.com/schemas/antigravity-studio/faceless.manifest.schema.json",
+  "title": "Antigravity Studio Faceless Video Manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "project_id",
+    "title",
+    "aspect_ratio",
+    "resolution",
+    "fps",
+    "beats"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/ -]+$"
+    },
+    "lang": {
+      "type": "string",
+      "enum": [
+        "en-IN",
+        "hi",
+        "en",
+        "ta",
+        "te",
+        "bn",
+        "mr"
+      ]
+    },
+    "relpath_or_null": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/relpath"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "views": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/relpath"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "string",
+            "maxLength": 0
+          }
+        ]
+      }
+    },
+    "asset_vault": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "style_bible": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "palette": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            },
+            "lens": {
+              "type": "string"
+            },
+            "lighting": {
+              "type": "string"
+            },
+            "plates": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/relpath"
+              }
+            },
+            "approved": {
+              "type": "boolean"
+            }
+          }
+        },
+        "characters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "identity_block": {
+                "type": "string"
+              },
+              "negative_prompt": {
+                "type": "string"
+              },
+              "voice_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "turnaround_sheet": {
+                "$ref": "#/$defs/relpath_or_null"
+              },
+              "views": {
+                "$ref": "#/$defs/views"
+              },
+              "outfits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "plate": {
+                      "$ref": "#/$defs/relpath_or_null"
+                    }
+                  }
+                }
+              },
+              "approved": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "turnaround_sheet": {
+                "$ref": "#/$defs/relpath_or_null"
+              },
+              "views": {
+                "$ref": "#/$defs/views"
+              },
+              "logo_text_exact": {
+                "type": "string"
+              },
+              "brand_colors_hex": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "geometry_invariants": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "material_invariants": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "watch_box": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                ]
+              },
+              "approved": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "landmarks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "plates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/relpath"
+                }
+              },
+              "approved": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "stage_graph": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "running",
+              "needs_approval",
+              "approved",
+              "failed",
+              "stale"
+            ]
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "cuts": {
+      "type": "object",
+      "properties": {
+        "rough": {
+          "$ref": "#/$defs/relpath_or_null"
+        },
+        "director": {
+          "$ref": "#/$defs/relpath_or_null"
+        },
+        "final": {
+          "$ref": "#/$defs/relpath_or_null"
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "beat": {
+      "type": "object",
+      "required": [
+        "id",
+        "order",
+        "narration",
+        "motion",
+        "hero"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "narration": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "duration_sec": {
+          "type": "number",
+          "exclusiveMinimum": 0.5,
+          "maximum": 60
+        },
+        "motion": {
+          "type": "string",
+          "enum": [
+            "slow_push_in",
+            "slow_pull_out",
+            "pan_left",
+            "pan_right",
+            "static_drift"
+          ]
+        },
+        "hero": {
+          "type": "boolean"
+        },
+        "output_path": {
+          "$ref": "#/$defs/relpath"
+        },
+        "characters": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "products": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "location": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outfits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "chain_from_shot": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keyframe": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "$ref": "#/$defs/relpath_or_null"
+            },
+            "end": {
+              "$ref": "#/$defs/relpath_or_null"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "todo",
+                "candidate",
+                "approved"
+              ]
+            },
+            "candidates": {
+              "type": "array",
+              "items": {}
+            }
+          }
+        },
+        "takes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/relpath"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "lane": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "gates": {
+                "type": "object"
+              },
+              "chosen": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "2.0.0"
+    },
+    "kind": {
+      "type": "string",
+      "const": "faceless"
+    },
+    "project_id": {
+      "$ref": "#/$defs/id"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "enum": [
+        "16:9",
+        "9:16"
+      ]
+    },
+    "resolution": {
+      "type": "string",
+      "pattern": "^[0-9]{3,4}x[0-9]{3,4}$"
+    },
+    "fps": {
+      "type": "integer",
+      "enum": [
+        24,
+        30,
+        60
+      ]
+    },
+    "hero_i2v_budget": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "director",
+        "producer",
+        "auto"
+      ]
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lang"
+      }
+    },
+    "beats": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/beat"
+      }
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "asset_vault": {
+      "$ref": "#/$defs/asset_vault"
+    },
+    "identity": {
+      "type": "object"
+    },
+    "stage_graph": {
+      "$ref": "#/$defs/stage_graph"
+    },
+    "cuts": {
+      "$ref": "#/$defs/cuts"
+    }
+  }
+}
