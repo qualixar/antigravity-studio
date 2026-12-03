@@ -48,7 +48,20 @@ Cast Lock: the same face, outfit, product and place from the first frame to the 
 - Identity calibration on real data: 24 frames of one person against 22 different people, including look-alikes:
   zero false accepts, 95.8% recall.
 
+### Reviewed before release
+An independent review (Antigravity) and a live end-to-end run found real problems; all were fixed with tests before
+this release, the money and file-safety ones mutation-tested:
+- a dropped connection or slow poll could pay Google twice for one generation; the studio now recovers the job by
+  its id, never resends a billable request blindly, and gives budget back only when Google clearly never took it;
+- a crafted shot id could place a Flow download outside the project, and Flow takes skipped the take gates;
+- `uninstall --purge-data` accepted any folder named like the studio (now: the default data folder, or a custom one
+  carrying the studio's marker; never a symlink or a git repository);
+- archive symlink chains, stale extracted runtimes, single-character face calibration, watch-box coordinates,
+  stage approvals on unapproved work, faceless projects in every tool, silent or quiet final mixes, and the cast
+  gate on vault characters.
+
 ### Known limits
+- The Batch API path for cheaper keyframes (E19) moves to 0.3.1, after it is tested against the live API.
 - The product watch box uses Tier 1 (colour histogram and edge ratio) plus the model judge. The Tier 2 keypoint
   match (ORB/AKAZE) from the design is not in this release.
 - Flow accepts new reference images only through your computer's file dialog, so in assisted mode you drop them in;
