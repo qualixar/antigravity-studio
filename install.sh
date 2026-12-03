@@ -108,8 +108,15 @@ command -v agstudio >/dev/null 2>&1 ||
 say ""
 say "Step 3 of 3: setting up Antigravity Studio..."
 if agstudio setup --help >/dev/null 2>&1; then
-  agstudio setup "$@" || fail "agstudio setup did not finish." \
-    "run: agstudio doctor   (it lists what is missing and how to fix it)."
+  # Under `curl ... | sh` our stdin is this script, not the keyboard. Give the setup wizard the
+  # real terminal when there is one; agents run without a terminal and pass --yes instead.
+  if [ -r /dev/tty ] && (: </dev/tty) 2>/dev/null; then
+    agstudio setup "$@" </dev/tty || fail "agstudio setup did not finish." \
+      "run: agstudio doctor   (it lists what is missing and how to fix it)."
+  else
+    agstudio setup "$@" || fail "agstudio setup did not finish." \
+      "run: agstudio doctor   (it lists what is missing and how to fix it)."
+  fi
 else
   agstudio doctor || say "  The doctor found items to fix; the notes above say how."
   say ""

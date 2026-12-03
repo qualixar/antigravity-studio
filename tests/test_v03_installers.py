@@ -132,3 +132,9 @@ def test_installers_are_in_the_sdist_include_list() -> None:
     data = tomllib.loads(_text(ROOT / "pyproject.toml"))
     include = data["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
     assert "install.sh" in include and "install.ps1" in include
+
+
+def test_install_sh_gives_setup_the_terminal_under_curl_pipe():
+    # `curl ... | sh` makes stdin the script itself; the interactive wizard must read /dev/tty.
+    text = (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert 'agstudio setup "$@" </dev/tty' in text
