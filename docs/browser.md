@@ -4,8 +4,6 @@ Lane F lets the studio fill in Google Flow for you, using your own Flow subscrip
 key for images and video. It runs in a separate Chrome window you sign in to yourself. The studio never sees your
 password.
 
-<!-- verify-after-merge: this page is written from the Lane F design brief; command names and options are built on a parallel branch -->
-
 ## The studio Chrome profile
 
 `agstudio browser setup` finds the Chrome you already have installed and opens it with a separate, dedicated
@@ -23,15 +21,21 @@ Your Google login stays in your own browser. It is not copied into the studio, a
 
 In the default mode, **you click Generate**. For each shot the studio:
 
-1. opens your Flow project,
-2. picks the model, aspect ratio and duration,
-3. attaches the reference images (the approved character, product and location plates),
+1. opens Flow,
+2. sets Video, Ingredients, the aspect ratio, the model (Omni 1.2 Flash by default), 720p, the length
+   (3 to 15 seconds) and one output, so it never spends credits on extra variants,
+3. pins assets you already saved in Flow, such as your avatar (`--flow-assets "Me Avatar"`),
 4. pastes the checked prompt,
-5. moves focus to the Generate button, and tells you it is waiting.
+5. moves focus to Start generation, and tells you it is waiting.
 
-You press Generate. The studio then waits for the clip, downloads the original (720p; a draft can use 360p), and
-files it in your project with a SHA-256 receipt, ready for the identity checks. If Flow offers only a paid 4K
-upscale, the studio stops and tells you instead of spending credits.
+Flow only accepts new image files through your computer's file dialog, so the studio lists the approved
+reference plates it wants and you drop them into the prompt box. Because a person has to do that step,
+auto-submit refuses to run while files are waiting to be dropped in.
+
+You press Start generation. The studio then waits until the new clip has finished rendering (a card that still
+shows a percentage does not count), downloads the original, and files it in your project with a SHA-256
+receipt, ready for the identity checks. If Flow ever offers only a paid 4K upscale, the studio stops and tells
+you instead of spending credits.
 
 ## Auto-submit is opt-in
 
@@ -54,7 +58,7 @@ challenge, and never retries one automatically.** There is no solver, no stealth
 ## When Flow's page changes
 
 Flow's page layout changes from time to time. The studio keeps every button and field it needs in one versioned
-file, and `agstudio browser selftest` checks that each one still exists on the live page. If something moved, the
+file (captured from the live Flow page on 3 December 2026 and proven with a real 15-second avatar clip), and `agstudio browser selftest` checks that each one still exists on the live page. If something moved, the
 studio reports "Flow's page changed" with the names of the missing parts and stops before clicking anything. Update the
 studio and try again.
 
@@ -70,7 +74,7 @@ of failing in a confusing way.
 |---|---|
 | `agstudio browser setup` | Open the studio Chrome profile so you can sign in once |
 | `agstudio browser selftest` | Check the Flow page still matches what the studio expects |
-| `agstudio flow generate` | Fill in one shot in Flow (assisted by default) |
+| `agstudio flow generate --project-dir P --shot-id S` | Fill in one shot in Flow (assisted by default). Options: `--flow-assets`, `--model`, `--duration-sec`, `--aspect`, `--auto-submit` |
 | `agstudio flow download` | Download the finished clip into the project |
 
 Keep a local copy of everything you generate. Flow does not keep assets forever (about 18 months), and

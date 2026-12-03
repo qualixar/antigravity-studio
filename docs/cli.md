@@ -39,9 +39,6 @@ Make or Zapier.
 Options in square brackets are optional. A name with no brackets is required. This list is generated from the
 program's own argument parser and tool registry, so it matches the code.
 
-<!-- verify-after-merge: regenerate after the vault, storyboard, shot, cast, browser and cut commands are merged;
-     see "Regenerating this page" at the end. -->
-
 ```text
 agstudio mcp
 agstudio doctor
@@ -71,22 +68,52 @@ agstudio movie validate <project_dir>
 agstudio movie status <project_dir>
 agstudio movie cast-check <project_dir>
 agstudio movie mix <project_dir> [--format] [--output]
+agstudio asset approve --project-dir --kind [--ident]
+agstudio bible create --project-dir --text [--palette] [--lens] [--lighting] [--plates]
+agstudio browser selftest
+agstudio browser setup [--url]
 agstudio budget set-cap --project-dir --usd
 agstudio budget status --project-dir
+agstudio cast approve --project-dir --cid [--human-confirmed/--no-human-confirmed]
+agstudio cast create --project-dir --cid --name --identity-block [--negative-prompt] [--voice-id] [--front] [--three-quarter] [--profile] [--generate/--no-generate]
+agstudio keyframes --project-dir [--shot-ids]
 agstudio connect google [--key] [--key-stdin/--no-key-stdin] [--remove/--no-remove]
+agstudio cut director --project-dir [--order] [--trims-json] [--takes-json]
+agstudio cut final --project-dir [--luma-match/--no-luma-match] [--jl-cuts/--no-jl-cuts]
+agstudio cut rough --project-dir
 agstudio export preset --project-dir --input --preset [--out] [--blur-pad/--no-blur-pad]
+agstudio bridge --project-dir --shot-id
+agstudio faceless init --project-dir --title [--beats-json] [--n-beats] [--hero-i2v-budget]
+agstudio flow download --project-dir --shot-id [--quality]
+agstudio flow generate --project-dir --shot-id [--auto-submit/--no-auto-submit] [--flow-assets] [--model] [--duration-sec] [--aspect]
+agstudio identity calibrate --project-dir --positives-dir --negatives-dir
+agstudio identity check --project-dir --path --expected
+agstudio keyframe register --project-dir --shot-id --path
 agstudio lanes configure [--order] [--lane-f-mode] [--has-flow-subscription] [--acknowledge-free-tier/--no-acknowledge-free-tier]
 agstudio lanes status [--check-browser/--no-check-browser]
 agstudio library list
 agstudio library save --project-dir --cid
 agstudio library use --project-dir --cid
+agstudio lint --project-dir
+agstudio location create --project-dir --lid --name --description [--landmarks] [--plates]
 agstudio models list [--refresh/--no-refresh] [--family]
 agstudio package youtube --project-dir --title [--description-lang]
+agstudio product create --project-dir --pid --name [--logo-text-exact] [--brand-colors-hex] [--geometry-invariants] [--material-invariants] [--watch-box] [--turnaround-sheet] [--front] [--three-quarter] [--back] [--detail-macro] [--in-hand]
+agstudio ken-burns --project-dir [--beat-id] [--fps]
 agstudio review-page --project-dir
 agstudio runtimes install --names
 agstudio runtimes status
 agstudio script import --project-dir --path
 agstudio setup [--yes/--no-yes] [--lanes] [--hosts] [--with-identity/--no-with-identity] [--with-browser/--no-with-browser] [--with-node/--no-with-node] [--skip-hosts/--no-skip-hosts] [--dry-run/--no-dry-run]
+agstudio shot generate --project-dir --shot-id [--lane] [--draft/--no-draft] [--confirmed-paid/--no-confirmed-paid]
+agstudio shot reshoot --project-dir --shot-id --reason [--lane] [--draft/--no-draft] [--confirmed-paid/--no-confirmed-paid]
+agstudio stage approve --project-dir --node
+agstudio stage mode --project-dir [--mode]
+agstudio stage next --project-dir
+agstudio storyboard approve --project-dir [--shot-ids] [--note] [--override-human/--no-override-human]
+agstudio storyboard generate --project-dir [--shot-ids] [--candidates] [--lane]
+agstudio take choose --project-dir --shot-id --take-id [--override-human/--no-override-human] [--note]
+agstudio take register --project-dir --shot-id --path [--lane] [--model]
 agstudio template apply --project-dir --name [--overwrite/--no-overwrite]
 agstudio templates list
 agstudio uninstall [--confirm/--no-confirm] [--purge-data/--no-purge-data]
@@ -125,22 +152,52 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio movie status` | `studio_movie_status` | Show verified shots, missing refs and the next action. |
 | `agstudio movie cast-check` | `studio_movie_cast_check` | Gate 2: per-character drift strips across all shots. |
 | `agstudio movie mix` | `studio_movie_mix` | Stitch shots + dialogue + SFX + ducked music + visual tail, master loudness. |
+| `agstudio asset approve` | `studio_asset_approve` | Approve a product, location or the style bible (kind: product \| location \| bible) after its images verify. |
+| `agstudio bible create` | `studio_bible_create` | Write the style bible: look text, hex palette, lens, lighting and reference plates. |
+| `agstudio browser selftest` | `studio_browser_selftest` | Check that every Flow control the studio relies on still exists on the live page; says so plainly if not captured yet. |
+| `agstudio browser setup` | `studio_browser_setup` | Open the studio's own Chrome window (dedicated profile, loopback debugging port) for you to sign in to Google once. |
 | `agstudio budget set-cap` | `studio_budget_set_cap` | Set a project's spending limit in US dollars (paid steps that would pass it are refused). |
 | `agstudio budget status` | `studio_budget_status` | Show a project's spending limit, what has been spent, and the last few paid steps. |
+| `agstudio cast approve` | `studio_cast_approve` | Approve a character once all three views exist, are receipted and show the same face (SFace check). |
+| `agstudio cast create` | `studio_cast_create` | Create or update a character: identity text, up to three single-angle plates on grey, optional generation. |
+| `agstudio keyframes` | `studio_check_keyframes` | Gate 2A: judge face, wardrobe, product, location and style on each shot's start keyframe. |
 | `agstudio connect google` | `studio_connect_google` | Connect a Google AI Studio API key (checked with one model-list call before it is stored). |
+| `agstudio cut director` | `studio_cut_director` | Make the director cut: choose clip order, trims (JSON {id: {in, out}}) and takes (JSON {id: take_id}). |
+| `agstudio cut final` | `studio_cut_final` | Run the gates, then mix and write the final cut. Opt-in: luma_match (picture) and jl_cuts (J/L audio overlaps). |
+| `agstudio cut rough` | `studio_cut_rough` | Assemble every verified clip in story order into the next rough cut (cuts/rough_vN.mp4). |
 | `agstudio export preset` | `studio_export_preset` | Re-frame a video to youtube_16x9, shorts_9x16 or instagram_4x5 (H.264 High, AAC 48 kHz, no loudness change). |
+| `agstudio bridge` | `studio_extract_last_frame` | Save the chosen take's last frame as keyframes/<shot>_last.png (a start frame for the next shot). |
+| `agstudio faceless init` | `studio_faceless_init` | Start a faceless video: write faceless.manifest.json with narrated beats, motion presets and hero flags. |
+| `agstudio flow download` | `studio_flow_download` | Download the finished Flow clip (720p original, or 360p draft; never the 4K upscale) and verify it into the project. |
+| `agstudio flow generate` | `studio_flow_generate` | Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate. |
+| `agstudio identity calibrate` | `studio_identity_calibrate` | Calibrate the face threshold from photos: positives/<character>/*.png, negatives/<claimed>/*.png. |
+| `agstudio identity check` | `studio_identity_check` | Check that an image or video shows the expected characters (face match against their anchors). |
+| `agstudio keyframe register` | `studio_keyframe_register` | Record a keyframe image that came back from Flow or intake as this shot's candidate. |
 | `agstudio lanes configure` | `studio_lanes_configure` | Set the lane order (F K V H), Flow mode (assisted or auto_submit) and whether you have Flow. |
 | `agstudio lanes status` | `studio_lanes_status` | Show which access lanes work and which lane would run each stage, with reasons and costs. |
 | `agstudio library list` | `studio_library_list` | List the characters saved in your user library. |
 | `agstudio library save` | `studio_library_save` | Save an approved character (entry plus all view files, with SHA-256) to your user library. |
 | `agstudio library use` | `studio_library_use` | Copy a library character's files into the project's cast/ folder and return how to register it. |
+| `agstudio lint` | `studio_lint_prompts` | Lint every shot's keyframe and video prompt exactly as it would be sent (no cost). |
+| `agstudio location create` | `studio_location_create` | Create or update a location with its description, landmarks and plate images. |
 | `agstudio models list` | `studio_models_list` | List the Gemini models your key can use (cached for a day; --refresh fetches again). |
 | `agstudio package youtube` | `studio_package_youtube` | Build package/thumbnail.jpg (1280x720) and package/youtube.json (title, chapters, tags, placeholders). |
+| `agstudio product create` | `studio_product_create` | Create or update a product: exact logo text, colours, invariants, watch box and its reference views. |
+| `agstudio ken-burns` | `studio_render_ken_burns` | Render Ken Burns motion (slow push or pull, pan, drift) for approved keyframes at 24, 30 or 60 fps. |
 | `agstudio review-page` | `studio_review_page` | Write review/index.html: storyboard, takes, gate scores, cost and copy-paste approve/reshoot commands. |
 | `agstudio runtimes install` | `studio_runtimes_install` | Download and verify managed runtimes from the approved list: node, agent-browser, sface, yunet. |
 | `agstudio runtimes status` | `studio_runtimes_status` | Show which managed runtimes (Node, browser helper, face models) are installed. Never downloads. |
 | `agstudio script import` | `studio_script_import` | Import a .txt, .md, .fdx or .docx script into beats.json and list the character names found. |
 | `agstudio setup` | `studio_setup` | First-run setup: install the plugin for your hosts, fetch the small helpers, save lane order, run the doctor. |
+| `agstudio shot generate` | `studio_shot_generate` | Animate one shot from its approved keyframe (draft 360p by default; --no-draft for 720p). |
+| `agstudio shot reshoot` | `studio_shot_reshoot` | Make another take with the reason as a fix note. After 2 automatic reshoots: needs_human. |
+| `agstudio stage approve` | `studio_stage_approve` | A human approves one stage (for example cast, storyboard_approval or final_cut). |
+| `agstudio stage mode` | `studio_stage_mode` | Choose how much the human approves: director (everything), producer (cast, storyboard, final) or auto. |
+| `agstudio stage next` | `studio_stage_next` | Say, in plain language, what the agent should do next and which stages wait for a human. |
+| `agstudio storyboard approve` | `studio_storyboard_approve` | Approve keyframes that passed Gate 2A. A human override needs shot ids and a note. |
+| `agstudio storyboard generate` | `studio_storyboard_generate` | Make chained start keyframes shot by shot (lane K calls Nano Banana; F and H write a hand-off). |
+| `agstudio take choose` | `studio_take_choose` | Choose a take for a shot. A take that failed its checks needs override_human and a note. |
+| `agstudio take register` | `studio_take_register` | Run the take checks on a clip that came back from Flow or intake and record it. |
 | `agstudio template apply` | `studio_template_apply` | Write a starter beats.json and template.json (shot skeleton with durations) into the project. |
 | `agstudio templates list` | `studio_templates_list` | List the starter templates: short_film, youtube_short, ad, explainer, music_video. |
 | `agstudio uninstall` | `studio_uninstall` | Uninstall the studio. Without confirm it only shows the plan; purge_data also deletes the data folder. |
@@ -150,6 +207,6 @@ agstudio voice map --project-dir --character --voice-name
 
 ## Regenerating this page
 
-The tree above comes from `antigravity_studio.cli.build_parser()` and the tool registry
-(`antigravity_studio.tool_registry.load_all()`). When commands are added, walk the parser's sub-parsers
-and rewrite the two blocks. The parity test (`tests/test_v03_parity.py`) fails if an MCP tool has no command.
+The tree and the table are generated from `antigravity_studio.cli.build_parser()` and the tool registry by
+`uv run python scripts/gen_cli_docs.py`. A test runs it with `--check` and fails when this page is out of
+date, and the parity test (`tests/test_v03_parity.py`) fails if an MCP tool has no command.

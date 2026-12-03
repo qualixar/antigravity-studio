@@ -4,8 +4,6 @@ AI video models forget. Ask for the same woman in ten shots and you get ten simi
 studio's answer: it does not trust the model to remember, it keeps a record of what each character, product and
 place looks like, feeds that record into every shot, and checks every result against it before you see it.
 
-<!-- verify-after-merge: the vault, storyboard and shot tools described here are built on a parallel branch; names follow .backup VAULT-CONTRACT -->
-
 ## The chain, in order
 
 1. **Canon pack.** For each character the studio makes a small set of reference images once: a turnaround sheet
