@@ -56,7 +56,10 @@ def test_quiet_source_with_clicks_meets_true_peak_ceiling(tmp_path: Path) -> Non
     after = measure_loudness(tmp_path / "out.mp4")
     assert after["true_peak_dbtp"] <= -1.0, after
     assert abs(res["loudness"]["true_peak_dbtp"] - after["true_peak_dbtp"]) < 0.2
-    assert res["target_lufs_used"] == -14.0 and res["warnings"] == []  # the safety limiter alone is enough here
+    # The ceiling is the requirement. Whether the limiter alone was enough, or the second, quieter attempt ran,
+    # depends on the ffmpeg build (CI's build needed it: -15.3 LUFS); either way it must say so honestly.
+    assert -18.0 <= res["target_lufs_used"] <= -14.0
+    assert (res["target_lufs_used"] == -14.0) == (res["warnings"] == [])
 
 
 def _fake_measure(values: list[float]) -> Any:
