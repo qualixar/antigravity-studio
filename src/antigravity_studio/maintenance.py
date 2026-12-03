@@ -126,7 +126,7 @@ def _checked_data_dir(data_dir: Path, home: Path) -> Path:
     home_resolved = home.resolve()
     if resolved == home_resolved or resolved in home_resolved.parents or resolved == Path(resolved.anchor):
         raise _unsafe(f"refused {resolved}: it is or contains the home folder")
-    if resolved.name != APP_DIR_NAME and not (resolved / DATA_DIR_MARKER).is_file():
+    if resolved.exists() and resolved.name != APP_DIR_NAME and not (resolved / DATA_DIR_MARKER).is_file():
         raise _unsafe(f"refused {resolved}: not named {APP_DIR_NAME} and has no {DATA_DIR_MARKER} marker")
     return resolved
 
