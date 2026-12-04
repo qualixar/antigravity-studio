@@ -4,7 +4,7 @@ Default mode is *assisted*: the studio fills everything in and focuses the Gener
 returns ``waiting_for_human``; clicking Generate is the human's job. *auto_submit* is opt-in: it
 clicks Generate with human-like input, one submit at a time and at least 20 seconds apart.
 Downloads take the 720p original (or 360p for drafts) and refuse the 4K upscaled option, which
-costs credits.
+costs credits. The clip length is read back from the page and checked before Generate is pressed or handed over.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from typing import Any
 
 from antigravity_studio.browser.agent_browser import AgentBrowser, count_of, ref_of
 from antigravity_studio.browser.flow_cards import CARD_DOWNLOAD_ATTR, CardsMixin
+from antigravity_studio.browser.flow_edit import EditPageMixin
 from antigravity_studio.browser.flow_frames import FramesMixin, stage_by_content
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.hashing import (
@@ -49,6 +50,11 @@ VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 COVERED_WAIT_SEC = 0.7
 NEW_PROJECT_WAIT_SEC = 12.0
 LAST_SUBMIT_FILE = "flow-last-submit.json"
+# An error from clicking a control that is not there to click: Flow and agent-browser word it several ways.
+_NOT_CLICKABLE_RE = re.compile(
+    r"not (?:visible|clickable|interactable|attached|enabled)|detached|disabled|hidden|zero (?:size|area)|no longer",
+    re.IGNORECASE)
+_SUMMARY_SECONDS_RE = re.compile(r"(?<![\d.])(\d{1,2})\s?s(?:ec)?\b", re.IGNORECASE)
 QUALITIES = {"720p": "download_720p", "360p": "download_360p"}
 # Controls that are on screen as soon as a Flow project opens; the rest only appear after a clip exists.
 ALWAYS_PRESENT = ("prompt_box", "generate_button", "ingredient_button", "settings_trigger")
@@ -70,6 +76,25 @@ def ui_page_changed(names: list[str]) -> StudioError:
         {"kind": "report_bug", "reason": "ui_changed", "names": names}))
 
 
+def duration_not_set(shown: int | None, wanted: int) -> StudioError:
+    """The clip length on Flow's page is not the one this shot needs. Nothing has been submitted."""
+    message = (f"Flow still shows {shown}s, not the {wanted}s this shot needs; nothing was submitted." if shown is not None
+               else f"Flow's Length control could not be read back, so the studio cannot confirm the {wanted}s this shot "
+                    "needs; nothing was submitted.")
+    return StudioError(StudioFailure(
+        ErrorClass.RETRYABLE, "flow_duration_not_set", message,
+        "The studio sets the length again on a retry; if it keeps failing, set Length by hand in Flow's settings.",
+        {"kind": "retry_later", "after_sec": 5.0}))
+
+
+def _nothing_to_click(err: StudioError) -> bool:
+    """True when a click failed because the control was not there or not clickable (not for any other failure)."""
+    failure = err.failure
+    if failure.error_class is ErrorClass.UI_CHANGED:
+        return True
+    return failure.code == "browser_error" and _NOT_CLICKABLE_RE.search(failure.detail or "") is not None
+
+
 def load_selectors(path: Path | None = None) -> dict[str, Any]:
     """Read the selector file (packaged one by default)."""
     text = (Path(path).read_text(encoding="utf-8") if path else
@@ -86,7 +111,7 @@ def selectors_status(data: dict[str, Any]) -> dict[str, Any]:
     return {"captured": data.get("captured_on") is not None, "missing": [n for n in REQUIRED if not chosen.get(n)]}
 
 
-class FlowAdapter(CardsMixin, FramesMixin):
+class FlowAdapter(CardsMixin, FramesMixin, EditPageMixin):
     """Drives one Flow tab. ``background`` keeps the window where it is (auto-submit runs); ``spacing_sec`` is the
     least time between two submits (never below ``MIN_SUBMIT_SPACING_SEC``)."""
 
@@ -101,6 +126,8 @@ class FlowAdapter(CardsMixin, FramesMixin):
         self._download_dir = download_dir
         self.background = background
         self.spacing_sec = max(MIN_SUBMIT_SPACING_SEC, float(spacing_sec))
+        self._expected_seconds: int | None = None  # the length set_duration last asked for; checked again before Generate
+        self.last_download_route: str | None = None  # "grid" or "edit_page": how the last download got its file
 
     # ------------------------------------------------------------------ locators
 
@@ -239,6 +266,7 @@ class FlowAdapter(CardsMixin, FramesMixin):
         """Flow's length control is a range slider (verified 3 Dec: 0..12 = 3..15 s); older pages used options."""
         spec = self._locator("duration_slider")
         if spec is None:
+            self._expected_seconds = None  # an options page has no slider to read back
             self._choose("duration_picker", "duration_option", str(seconds))
             return
         low, high = int(spec.get("min_seconds", 3)), int(spec.get("max_seconds", 15))
@@ -257,6 +285,41 @@ class FlowAdapter(CardsMixin, FramesMixin):
         reply = self.browser.evaluate(script)
         if not bool(reply.get("result", reply) if isinstance(reply, dict) else reply):
             raise ui_page_changed(["duration_slider"])
+        self._expected_seconds = int(seconds)
+        self.verify_duration()
+
+    def verify_duration(self) -> None:
+        """Read the Length slider (and the settings summary, when it shows seconds) back from the page and fail closed
+        with ``flow_duration_not_set`` unless it equals what ``set_duration`` asked for. Nothing is submitted then.
+
+        Run right after setting it, and again just before Generate is pressed or handed over (live, 4 Dec 2026: a clip
+        was made at the wrong length). Does nothing when no length was set or the page has no slider."""
+        wanted, spec = self._expected_seconds, self._locator("duration_slider")
+        if wanted is None or spec is None:
+            return
+        self._ensure_settings()
+        low = int(spec.get("min_seconds", 3))
+        slider, summary = self._read_length(str(spec["name"]), low)
+        if slider is None or slider != wanted:
+            raise duration_not_set(slider, wanted)
+        if summary is not None and summary != wanted:
+            raise duration_not_set(summary, wanted)
+
+    def _read_length(self, label: str, low: int) -> tuple[int | None, int | None]:
+        """(seconds on the slider, seconds the settings summary shows); None for whatever cannot be read."""
+        trigger = self._locator("settings_trigger") or {}
+        script = (
+            "(()=>{/*agstudio-length-readback*/const s=document.querySelector('input[type=range][aria-label='+JSON.stringify("
+            + json.dumps(label) + ")+']');if(!s)return null;const t=document.querySelector('[aria-label='+JSON.stringify("
+            + json.dumps(str(trigger.get("name") or "")) + ")+']');const v=Number(s.value);"
+            "return {value:Number.isFinite(v)?v:null,summary:t?(t.textContent||''):''}})()"
+        )
+        reply = self.browser.evaluate(script)
+        read = reply.get("result", reply) if isinstance(reply, dict) else reply
+        if not isinstance(read, dict) or not isinstance(read.get("value"), int | float):
+            return None, None
+        shown = {int(m) for m in _SUMMARY_SECONDS_RE.findall(str(read.get("summary") or ""))}
+        return int(read["value"]) + low, (shown.pop() if len(shown) == 1 else None)
 
     def configure_video(self, *, model: str, aspect: str, seconds: int, resolution: str = "720p",
                         reference_mode: str = "Ingredients") -> None:
@@ -285,9 +348,33 @@ class FlowAdapter(CardsMixin, FramesMixin):
 
     def clear_prompt(self) -> None:
         """Collapse and clear the floating prompt bar so leftover ingredients never stack and it never covers Download."""
-        if self._has("clear_prompt") and self.present("clear_prompt"):
+        if not (self._has("clear_prompt") and self.present("clear_prompt")):
+            return
+        if self._prompt_state() == "clear":
+            return  # live (4 Dec 2026): clicking Clear on an empty prompt failed the whole download
+        try:
             self.click_named("clear_prompt")
-            self._sleep(0.3)
+        except StudioError as err:
+            if not _nothing_to_click(err):
+                raise
+            return  # Flow has nothing to clear: the prompt is already clear
+        self._sleep(0.3)
+
+    def _prompt_state(self) -> str:
+        """``clear`` when the prompt box is empty and no ingredient thumbnail sits in the prompt bar; ``filled`` when
+        either is not; ``unknown`` when the page cannot say (the caller then clears as before). The thumbnail test
+        (img, video, canvas inside the bar that holds both the box and Generate) is not yet proven on a live page."""
+        box, go = self._locator("prompt_box") or {}, self._locator("generate_button") or {}
+        script = (
+            "(()=>{/*agstudio-prompt-state*/const want=" + json.dumps(str(box.get("name") or "")) + ",go="
+            + json.dumps(str(go.get("name") or "")) + ";const lab=e=>(e.getAttribute('aria-label')||'').trim();"
+            "const b=[...document.querySelectorAll('textarea,input,[role=textbox]')].find(e=>lab(e)===want);"
+            "if(!b)return 'unknown';if(((b.value!==undefined?b.value:b.textContent)||'').trim())return 'filled';"
+            "let bar=b.parentElement;while(bar&&![...bar.querySelectorAll('button')].some(e=>lab(e)===go))bar=bar.parentElement;"
+            "if(!bar)return 'unknown';return bar.querySelector('img,video,canvas')?'filled':'clear'})()"
+        )
+        reply = self.browser.evaluate(script)
+        return str(reply.get("result", reply) if isinstance(reply, dict) else reply)
 
     def attach_ingredients(self, paths: list[Path]) -> list[Path]:
         """Upload reference files and pin them to the prompt; returns any files left for the human to drop in.
@@ -402,6 +489,7 @@ class FlowAdapter(CardsMixin, FramesMixin):
     def submit(self, *, auto_submit: bool = False) -> dict[str, Any]:
         """Assisted (default): focus Generate and hand over to the human. auto_submit: click it, politely."""
         self.browser.guard("before_submit")
+        self.verify_duration()  # the length on the page must still be the one this shot needs; fails closed otherwise
         self.browser.press("Escape")  # close the settings popover so it cannot cover Generate
         if not auto_submit:
             focused = self.focus_generate()
@@ -456,6 +544,7 @@ class FlowAdapter(CardsMixin, FramesMixin):
                 "Use quality 720p or 360p.", {"kind": "edit_input", "field": "quality"}))
         option = QUALITIES[quality]
         dest.parent.mkdir(parents=True, exist_ok=True)
+        self.last_download_route = None
         if not self._has(option):
             # Live Flow (3 Dec 2026): Download saves the generated original directly, with no quality menu.
             if quality != "720p":
@@ -464,18 +553,30 @@ class FlowAdapter(CardsMixin, FramesMixin):
                     "Use quality 720p (the original).", {"kind": "edit_input", "field": "quality"}))
             self.close_menus()
             self.clear_prompt()
-            if prompt:
-                self._mark_card_download(prompt)
-                self._click_and_collect("download_button", {}, dest, css=f'[{CARD_DOWNLOAD_ATTR}="1"]')
-                return self._check_download(dest)
+            return self._download_direct(dest, prompt)
+        return self._download_with_menu(dest, quality, option, prompt)
+
+    def _download_direct(self, dest: Path, prompt: str | None) -> Path:
+        """Download saves the original at once. With a prompt: the card's own button, or the clip's edit page when
+        the grid shows the card without one."""
+        if prompt:
+            if self._mark_card_download(prompt) == "nodownload":
+                return self._download_from_edit_page(dest, "720p")
+            self._click_and_collect("download_button", {}, dest, css=f'[{CARD_DOWNLOAD_ATTR}="1"]')
+        else:
             self.browser.evaluate(
                 '(()=>{const b=document.querySelector(\'button[aria-label="Download"]\');'
                 "if(b)b.scrollIntoView({block:'start'});return true})()"
             )
             self._click_and_collect("download_button", {}, dest)
-            return self._check_download(dest)
-        if prompt:  # older Flow pages open a quality menu from the card's Download button
-            self._mark_card_download(prompt)
+        self.last_download_route = "grid"
+        return self._check_download(dest)
+
+    def _download_with_menu(self, dest: Path, quality: str, option: str, prompt: str | None) -> Path:
+        """Older Flow pages open a quality menu from the Download button; the studio picks the original from it."""
+        if prompt:
+            if self._mark_card_download(prompt) == "nodownload":
+                return self._download_from_edit_page(dest, quality)
             self._click_css(f'[{CARD_DOWNLOAD_ATTR}="1"]')
         else:
             self.click_named("download_button")
@@ -487,6 +588,12 @@ class FlowAdapter(CardsMixin, FramesMixin):
                     "Wait for the original to finish rendering, or download it by hand.", {"kind": "human", "reason": "upscale_credits"}))
             raise ui_page_changed([option])
         self._click_and_collect(option, {}, dest)
+        self.last_download_route = "grid"
+        return self._check_download(dest)
+
+    def _download_from_edit_page(self, dest: Path, quality: str) -> Path:
+        self._download_via_edit_page(dest, quality)
+        self.last_download_route = "edit_page"
         return self._check_download(dest)
 
     def _downloads(self) -> Path:
