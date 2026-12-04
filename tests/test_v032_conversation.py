@@ -105,6 +105,7 @@ def test_every_agent_surface_carries_the_conversation_rule() -> None:
         (REPO / "plugin/agents/studio-director.md").read_text(encoding="utf-8"),
         (REPO / ".antigravity/skills/studio-director/SKILL.md").read_text(encoding="utf-8"),
         GUIDE,
+        (REPO / "plugin/rules/AGENTS.md").read_text(encoding="utf-8"),
     ]
     for text in surfaces:
         assert "studio_present" in text and "studio_reply" in text
@@ -117,7 +118,9 @@ def test_movie_init_writes_the_agent_guide_for_every_agent(tmp_path: Path) -> No
     out = write_movie_project(tmp_path / "f", template="blank", fmt="short")
     assert out["ok"] is True and sorted(out["agent_guide"]) == sorted(GUIDE_FILES)
     for name in GUIDE_FILES:
-        assert (tmp_path / "f" / name).read_text(encoding="utf-8") == GUIDE
+        assert (tmp_path / "f" / name).read_text(encoding="utf-8").endswith(GUIDE)
+    rule = (tmp_path / "f" / ".agents/rules/antigravity-studio.md").read_text(encoding="utf-8")
+    assert rule.startswith("---\ntrigger: always_on\n---")
 
 
 def test_agent_guide_keeps_a_users_own_file_unless_forced(tmp_path: Path) -> None:
@@ -127,3 +130,13 @@ def test_agent_guide_keeps_a_users_own_file_unless_forced(tmp_path: Path) -> Non
     assert out["skipped"] == ["CLAUDE.md"] and (root / "CLAUDE.md").read_text() == "my notes"
     assert MARKER in (root / "AGENTS.md").read_text()
     assert studio_agent_guide(project_dir=str(root), force=True)["skipped"] == []
+
+
+def test_antigravity_plugin_ships_an_always_on_rule(tmp_path: Path) -> None:
+    """Antigravity merges a plugin's rules/ folder into its active rules; install must carry it."""
+    from antigravity_studio.plugin_install import install_antigravity
+
+    out = install_antigravity({"command": "agstudio", "args": ["mcp"], "mode": "test"}, plugins_dir=str(tmp_path))
+    rule = tmp_path / "antigravity-studio" / "rules" / "AGENTS.md"
+    assert out.get("ok", True) and rule.is_file()
+    assert rule.read_text(encoding="utf-8").startswith("---\ntrigger: always_on\n---")

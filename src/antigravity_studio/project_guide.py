@@ -1,8 +1,9 @@
 """The agent guide every studio project carries (0.3.2).
 
 Whichever agent opens a film folder (Antigravity, Claude Code, Codex, Gemini) reads its own file:
-AGENTS.md (Codex, Antigravity and most agents), CLAUDE.md (Claude Code) and GEMINI.md (Gemini). All three
-hold the same text, so every agent runs the film the same way: in conversation with the person, showing
+AGENTS.md (Codex, Antigravity and most agents), CLAUDE.md (Claude Code), GEMINI.md (Gemini and Antigravity)
+and .agents/rules/antigravity-studio.md (an always-on Antigravity workspace rule). All of them hold the same
+text, so every agent runs the film the same way: in conversation with the person, showing
 every artifact in the chat and in the folder, one question at a time.
 """
 
@@ -14,7 +15,9 @@ from typing import Any
 from antigravity_studio.project_view import project_path
 from antigravity_studio.tool_registry import studio_tool
 
-GUIDE_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
+GUIDE_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents/rules/antigravity-studio.md")
+# Antigravity loads workspace rules from .agents/rules/*.md; always_on keeps them in every conversation.
+_RULE_FRONTMATTER = "---\ntrigger: always_on\n---\n\n"
 MARKER = "<!-- antigravity-studio agent guide -->"
 
 GUIDE = f"""{MARKER}
@@ -72,7 +75,8 @@ def write_guide(project_dir: Path, *, force: bool = False) -> list[str]:
         try:
             if path.exists() and not force and MARKER not in path.read_text(encoding="utf-8", errors="replace"):
                 continue
-            path.write_text(GUIDE, encoding="utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text((_RULE_FRONTMATTER if name.startswith(".agents/") else "") + GUIDE, encoding="utf-8")
         except OSError:
             continue
         written.append(name)
@@ -81,7 +85,7 @@ def write_guide(project_dir: Path, *, force: bool = False) -> list[str]:
 
 @studio_tool("studio_agent_guide", cli=("guide", "write"))
 def studio_agent_guide(project_dir: str, force: bool = False) -> dict[str, Any]:
-    """Write AGENTS.md, CLAUDE.md and GEMINI.md into a project so any agent runs it in conversation mode."""
+    """Write AGENTS.md, CLAUDE.md, GEMINI.md and an Antigravity rule into a project so any agent runs it in conversation mode."""
     root = project_path(project_dir)
     written = write_guide(root, force=force)
     skipped = [name for name in GUIDE_FILES if name not in written]
