@@ -111,6 +111,7 @@ agstudio review-page --project-dir
 agstudio runtimes install --names
 agstudio runtimes status
 agstudio scene breakdown --project-dir [--write-template/--no-write-template]
+agstudio score register --project-dir --path --source --license [--score-id] [--gain-db]
 agstudio script import --project-dir --path
 agstudio setup [--yes/--no-yes] [--lanes] [--hosts] [--with-identity/--no-with-identity] [--with-browser/--no-with-browser] [--with-node/--no-with-node] [--skip-hosts/--no-skip-hosts] [--dry-run/--no-dry-run]
 agstudio shot generate --project-dir --shot-id [--lane] [--draft/--no-draft] [--confirmed-paid/--no-confirmed-paid]
@@ -206,6 +207,7 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio runtimes install` | `studio_runtimes_install` | Download and verify managed runtimes from the approved list: node, agent-browser, sface, yunet. |
 | `agstudio runtimes status` | `studio_runtimes_status` | Show which managed runtimes (Node, browser helper, face models) are installed. Never downloads. |
 | `agstudio scene breakdown` | `studio_scene_breakdown` | Report each scene's camera coverage and what is missing; with write_template, write a skeleton first. |
+| `agstudio score register` | `studio_score_register` | Record a music file with its source (youtube_audio_library, flow_music, licensed_stems, original), licence and SHA-256. |
 | `agstudio script import` | `studio_script_import` | Import a .txt, .md, .fdx or .docx script into beats.json and list the character names found. |
 | `agstudio setup` | `studio_setup` | First-run setup: install the plugin for your hosts, fetch the small helpers, save lane order, run the doctor. |
 | `agstudio shot generate` | `studio_shot_generate` | Animate one shot from its approved keyframe (draft 360p by default; --no-draft for 720p). |

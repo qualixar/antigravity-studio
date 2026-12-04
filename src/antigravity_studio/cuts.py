@@ -13,7 +13,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import progress, stage_graph, vault
+from antigravity_studio import progress, score, stage_graph, vault
 from antigravity_studio.audio_mix import encode_timeout, require_ffmpeg, run_ffmpeg
 from antigravity_studio.derived import record_derived_receipt
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
@@ -192,6 +192,7 @@ def _make_final(project_dir: Path, *, luma_match: bool, jl_cuts: bool) -> dict[s
             raise _fix("cut_changed", "The final cut changed while it was being recorded.", "Run the final cut again.")
     return {"ok": True, "kind": "final", "version": version, "path": rel, "sha256": record["sha256"],
             "metrics": result.get("metrics"), "gates": gates["gates"], "warnings": result.get("warnings", []),
+            "score": score.score_findings(project_dir, manifest)["status"],
             "next_step": "Run `agstudio export-desktop` to package the master." if manifest.get("kind") != "faceless"
             else "Review the final cut, then export."}
 

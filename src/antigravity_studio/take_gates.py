@@ -1,4 +1,5 @@
-"""Gates for one generated take: start frame, endpoint, seam, watermark, face identity, evidence grid.
+"""Gates for one generated take: start frame, endpoint, seam, watermark, face identity, evidence grid,
+and the multi-frame check (frames across the whole clip, a stranger question, a contact strip).
 
 The checks are the pure-Pillow ones in ``frame_math`` plus the local face judge. A take that cannot
 be decoded is a FAIL. A face that cannot be judged makes the take NEEDS_HUMAN, never PASS.
@@ -11,7 +12,7 @@ from typing import Any
 
 from PIL import Image
 
-from antigravity_studio import frame_math, frames, identity_gate
+from antigravity_studio import frame_math, frames, identity_gate, take_frames
 from antigravity_studio.production_common import resolve_rel, shot_cast
 
 FIRST_FRAME_SEC = 0.05
@@ -58,27 +59,6 @@ def _grid_refs(start: Image.Image, cast_ref: Path | None) -> dict[str, Image.Ima
     return refs
 
 
-def _cast_lock_on_last_frame(
-    project_dir: Path, manifest: dict[str, Any], shot: dict[str, Any], take_id: str, sampled: list[Image.Image],
-) -> dict[str, Any]:
-    """Wardrobe, product (incl. watch box), location and style on the take's last frame, where drift shows.
-
-    Review HIGH 12: a take was judged on face, start frame, endpoints, seam and watermark only, so an
-    outfit or logo that morphed during the clip could still PASS. Same judges and rules as Gate 2A.
-    """
-    from antigravity_studio import keyframe_gate
-
-    if not sampled:
-        return {}
-    rel = f"{EVIDENCE_DIR}/{shot['id']}/{take_id}_last.png"
-    last = resolve_rel(project_dir, rel)
-    last.parent.mkdir(parents=True, exist_ok=True)
-    sampled[-1].convert("RGB").save(last)
-    judged = keyframe_gate.judge_five(project_dir, manifest, shot, last)
-    return {f"{j.dimension}_last_frame": {**j.to_dict(), "verdict": j.status}
-            for j in judged if j.dimension != "face"}
-
-
 def evaluate_take(
     project_dir: Path, manifest: dict[str, Any], shot: dict[str, Any], take_id: str, video: Path,
     start_image: Path, end_image: Path | None = None, prev_last: Path | None = None,
@@ -92,7 +72,7 @@ def evaluate_take(
         first = frames.frame_at(video, FIRST_FRAME_SEC)
     except (frames.FrameExtractionError, OSError, ValueError) as exc:
         gates = {"decode": {"verdict": "FAIL", "reason": f"the clip could not be decoded: {exc}"}}
-        return {"verdict": "FAIL", "gates": gates, "evidence_grid": None}
+        return {"verdict": "FAIL", "gates": gates, "evidence_grid": None, "evidence_strip": None}
     gates: dict[str, Any] = {"start_frame_adherence": frame_math.start_frame_adherence(start, first)}
     if end_image is not None:
         gates["endpoint_distance"] = frame_math.endpoint_distance(start, _open(end_image), sampled)
@@ -102,7 +82,8 @@ def evaluate_take(
     face = identity_gate.judge_images(
         project_dir, manifest, shot_cast(shot), _spread(sampled, FACE_FRAMES))
     gates["face_identity"] = {**face.to_dict(), "verdict": face.status}
-    gates.update(_cast_lock_on_last_frame(project_dir, manifest, shot, take_id, sampled))
+    framed = take_frames.evaluate_frames(project_dir, manifest, shot, take_id, video)
+    gates.update(framed["gates"])
     grid_rel = f"{EVIDENCE_DIR}/{shot_id}/{take_id}_grid.png"
     frame_math.evidence_grid(sampled, _grid_refs(start, cast_ref), resolve_rel(project_dir, grid_rel))
-    return {"verdict": _overall(gates), "gates": gates, "evidence_grid": grid_rel}
+    return {"verdict": _overall(gates), "gates": gates, "evidence_grid": grid_rel, "evidence_strip": framed["strip"]}

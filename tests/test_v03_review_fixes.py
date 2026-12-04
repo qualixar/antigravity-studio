@@ -52,24 +52,30 @@ def test_faceless_beats_are_read_by_review_and_lint():
 
 
 def test_take_gates_judge_cast_lock_on_the_last_frame(monkeypatch, tmp_path: Path):
-    """HIGH 12: an outfit or logo that morphs during the clip must fail the take, as Gate 2A would."""
-    from PIL import Image
+    """HIGH 12: an outfit or logo that morphs during the clip must fail the take, as Gate 2A would.
 
-    from antigravity_studio import keyframe_gate, take_gates
+    0.3.2: the check now covers frames across the whole clip, and the one near the end is always among them.
+    """
+    from antigravity_studio import keyframe_gate, stranger_check, take_frames, take_gates
     from antigravity_studio.judgements import Judgement
+    from tests.helpers import make_rich_motion_clip
 
-    seen = {}
+    seen = []
 
     def fake_five(project_dir, manifest, shot, frame_path):
-        seen["frame"] = frame_path
-        return [Judgement("face", "PASS", 0.9, "ok"), Judgement("wardrobe", "FAIL", 0.2, "jacket changed"),
+        seen.append(float(frame_path.stem.split("_at")[1].rstrip("s")))
+        late = seen[-1] > 1.0  # the jacket changes in the second half of the clip
+        return [Judgement("face", "PASS", 0.9, "ok"), Judgement("wardrobe", "FAIL" if late else "PASS", 0.2, "jacket changed"),
                 Judgement("product", "PASS", 0.9, "ok"), Judgement("location", "PASS", 0.9, "ok"),
                 Judgement("style", "LOOK", 0.6, "a little warm")]
 
     monkeypatch.setattr(keyframe_gate, "judge_five", fake_five)
-    frames = [Image.new("RGB", (32, 18), (10, 10, 10)), Image.new("RGB", (32, 18), (200, 30, 30))]
-    gates = take_gates._cast_lock_on_last_frame(tmp_path, {}, {"id": "s01"}, "t1", frames)
-    assert set(gates) == {"wardrobe_last_frame", "product_last_frame", "location_last_frame", "style_last_frame"}
-    assert Image.open(seen["frame"]).getpixel((0, 0)) == (200, 30, 30)  # the clip's last frame was judged
-    assert take_gates._overall(gates) == "FAIL"
-    assert take_gates._cast_lock_on_last_frame(tmp_path, {}, {"id": "s01"}, "t2", []) == {}
+    monkeypatch.setattr(stranger_check, "judge_stranger", lambda *a: stranger_check.not_applicable("test"))
+    clip = tmp_path / "c.mp4"
+    make_rich_motion_clip(clip, duration=2.0, width=160, height=90)
+    framed = take_frames.evaluate_frames(tmp_path, {}, {"id": "s01"}, "t1", clip)
+    assert {"wardrobe_worst_frame", "product_worst_frame", "location_worst_frame", "style_worst_frame",
+            "frame_findings", "stranger_check"} <= set(framed["gates"])
+    assert max(seen) == pytest.approx(1.9)  # the frame near the clip's end was judged
+    assert framed["gates"]["wardrobe_worst_frame"]["verdict"] == "FAIL"
+    assert take_gates._overall(framed["gates"]) == "FAIL"

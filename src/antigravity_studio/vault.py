@@ -485,12 +485,14 @@ def choose_take(project_dir: Path, shot_id: str, take_id: str) -> dict[str, Any]
     take = next((t for t in shot["takes"] if t["id"] == take_id), None)
     if take is None:
         raise KeyError(take_id)
-    src = safe_resolve_inside(project_dir, take["path"])
-    if not src.is_file() or sha256_file(src) != take.get("sha256"):
+    cut_rel = take.get("cut_path") or take["path"]  # a take with speech on a silent shot is cut from its muted copy
+    src = safe_resolve_inside(project_dir, cut_rel)
+    want_sha = take.get("cut_sha256") if take.get("cut_path") else take.get("sha256")
+    if not src.is_file() or sha256_file(src) != want_sha:
         raise ValueError(f"take '{take_id}' is missing or changed since it was recorded")
     out_rel = shot.get("output_path")
     if out_rel:
-        if Path(out_rel).as_posix() != take["path"]:
+        if Path(out_rel).as_posix() != Path(cut_rel).as_posix():
             copy_file_atomic(src, safe_resolve_inside(project_dir, out_rel))
         reset_retry_budget(project_dir, shot_id)
         register_image(project_dir, out_rel, artifact_id=shot_id, stage="shot", tool=f"vault:{take.get('lane', '')}",

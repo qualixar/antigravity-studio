@@ -18,6 +18,7 @@ from antigravity_studio import (
     pricing,
     prompt_lint,
     take_gates,
+    take_speech,
 )
 from antigravity_studio.hashing import sha256_file, utc_now_iso, write_json_atomic
 from antigravity_studio.production_common import (
@@ -211,10 +212,13 @@ def _record(
     prev_last = _seam_source(root, shot)
     cast_ref = _first_cast_ref(root, shot_id)
     result = take_gates.evaluate_take(root, manifest, shot, take_id, video, start, end, prev_last, cast_ref)
+    speech = take_speech.audit_take(root, shot, rel)
     take = {"id": take_id, "path": rel, "sha256": sha256_file(video), "lane": lane, "model": model,
             "created_at": utc_now_iso(), "interaction_id": (made or {}).get("interaction_id"),
             "gates": {**result["gates"], "verdict": result["verdict"],
-                      "evidence_grid": result["evidence_grid"]}, "chosen": False}
+                      "evidence_grid": result["evidence_grid"]}, "chosen": False,
+            "evidence_strip": result.get("evidence_strip"), "speech_detected": bool(speech["speech_detected"]),
+            "speech": speech, **{k: speech[k] for k in ("cut_path", "cut_sha256") if k in speech}}
     vault.record_take(root, shot_id, take)
     chosen = False
     already = chosen_take(get_shot(load_manifest(root), shot_id)) is not None
@@ -225,7 +229,8 @@ def _record(
     else:
         update_shot_state(root, shot_id, video_status=f"take_{result['verdict'].lower()}")
     return {"take_id": take_id, "take": rel, "verdict": result["verdict"], "gates": result["gates"],
-            "evidence_grid": result["evidence_grid"], "chosen": chosen}
+            "evidence_grid": result["evidence_grid"], "evidence_strip": result.get("evidence_strip"),
+            "speech_detected": take["speech_detected"], "speech": speech, "chosen": chosen}
 
 
 def _seam_source(root: Path, shot: dict[str, Any]) -> Path | None:
