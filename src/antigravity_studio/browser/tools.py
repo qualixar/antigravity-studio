@@ -3,6 +3,7 @@ studio_flow_download and studio_flow_wave."""
 
 from __future__ import annotations
 
+import math
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -44,12 +45,14 @@ from antigravity_studio.tool_registry import studio_tool
 INCOMING_REL = "assets/incoming"
 EVIDENCE_REL = "verification/browser"
 RESULT_WAIT_SEC = 300.0  # Flow takes 60-90 s per clip; download waits for it
+DEFAULT_FLOW_DURATION_SEC = 8  # only when the shot states no length of its own
 DEFAULT_FLOW_MODEL = "Omni 1.2 Flash"  # Flow's video default from 5 Dec 2026 (Omni 1.1 and Veo 3.1 Fast/Quality retire)
 RETRY_PAUSE_SEC = 3.0  # between the two tries of a browser step that failed on a passing error
 REFERENCE_MODES = ("auto", "frames", "ingredients")
 DEFAULT_WAVE_SIZE = 3
 MAX_WAVE_SIZE = 10
 DEFAULT_SPACING_SEC = 22.0
+_KEPT_ROW_KEYS = ("reference_mode", "attempts", "duration_sec", "duration_source")  # a shot's submit facts stay on its row
 _STOPPING = (ErrorClass.CHALLENGE, ErrorClass.QUOTA)  # a wave never goes on into a Google check or a spent quota
 _T = TypeVar("_T")
 
@@ -200,12 +203,40 @@ class _Job:
     plan: RefPlan
     files: list[Path]
     excluded: list[Any]
+    seconds: int = DEFAULT_FLOW_DURATION_SEC
+    seconds_source: str = ""
+
+
+def _flow_length(shot: dict[str, Any], requested: int | None, selectors: dict[str, Any]) -> tuple[int, str]:
+    """The clip length for one shot and where it came from: the value passed in, else the shot's own length
+    (``duration_sec``, then ``duration``), else the default. Shots shorter than Flow's minimum are raised to it (the
+    clip is trimmed later); a shot longer than Flow can make is refused, because the clip would fall short of it."""
+    if requested is not None:
+        return int(requested), "the duration_sec you passed"
+    spec = selectors["selectors"].get("duration_slider") or {}
+    low, high = int(spec.get("min_seconds", 3)), int(spec.get("max_seconds", 15))
+    for key in ("duration_sec", "duration"):
+        try:
+            raw = float(shot[key])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if raw <= 0:
+            continue
+        seconds, label = math.floor(raw + 0.5), f"the shot's {key} ({raw:g} s)"
+        if seconds > high:
+            raise _fix("flow_duration_out_of_range", f"{shot.get('id')} needs {raw:g} s, but Flow clips are {low} to {high} seconds.",
+                       "Split the shot into shorter shots, or pass duration_sec to make a shorter clip on purpose.")
+        if seconds < low:
+            return low, f"{label}, raised to Flow's {low} s minimum"
+        return seconds, label
+    return DEFAULT_FLOW_DURATION_SEC, f"the default {DEFAULT_FLOW_DURATION_SEC} s (this shot has no duration_sec)"
 
 
 def _preflight(root: Path, shot_id: str, *, auto_submit: bool, aspect: str | None, reference_mode: str,
-               selectors: dict[str, Any]) -> _Job:
-    """Every check that needs no browser: prompt, lint, lane mode, reference plan and the files to send."""
+               selectors: dict[str, Any], duration_sec: int | None = None) -> _Job:
+    """Every check that needs no browser: prompt, lint, lane mode, clip length, reference plan and the files to send."""
     text, shot = _shot_prompt(root, shot_id)
+    seconds, seconds_source = _flow_length(shot, duration_sec, selectors)
     manifest = vault.load_manifest(root)
     aspect = aspect or project_aspect(manifest)
     verdict = lint_prompt(text, shot_kind=shot_kind_of(shot), forbidden_terms=manifest_forbidden_terms(manifest))
@@ -217,12 +248,12 @@ def _preflight(root: Path, shot_id: str, *, auto_submit: bool, aspect: str | Non
                    "Switch with the lanes configure command (lane_f_mode auto_submit) if you want the studio to press Generate.")
     plan = _plan_reference(root, shot, reference_mode, selectors)
     if plan.mode == "frames":
-        return _Job(shot_id, text, aspect, plan, [], [])
+        return _Job(shot_id, text, aspect, plan, [], [], seconds, seconds_source)
     refs = vault.shot_refs(root, shot_id)
     rels = [rel for rels in refs["characters"].values() for rel in rels]
     rels += [*refs["products"], *refs["locations"], *refs["style"]]
     files = [safe_resolve_inside(root, rel) for rel in rels]  # a manifest path can never point outside
-    return _Job(shot_id, text, aspect, plan, files, list(refs["excluded"]))
+    return _Job(shot_id, text, aspect, plan, files, list(refs["excluded"]), seconds, seconds_source)
 
 
 def _retryable_here(err: StudioError) -> bool:
@@ -247,13 +278,13 @@ def _attempt(step: Callable[[], _T]) -> tuple[_T, int]:
         raise StudioError(with_detail(err.failure, f"gave up after 2 attempts; the first was {first.failure.code}")) from err
 
 
-def _prepare(flow: FlowAdapter, root: Path, job: _Job, *, model: str, duration_sec: int, flow_assets: list[str],
+def _prepare(flow: FlowAdapter, root: Path, job: _Job, *, model: str, flow_assets: list[str],
              auto_submit: bool) -> tuple[list[Path], int]:
     """Everything up to (not including) Generate: project, settings, references, prompt, baseline.
 
     This is the part that may run twice. It never presses Generate, so a second try cannot spend credits twice."""
     flow.open_project()
-    flow.configure_video(model=model, aspect=job.aspect, seconds=duration_sec,
+    flow.configure_video(model=model, aspect=job.aspect, seconds=job.seconds,
                          reference_mode="Frames" if job.plan.mode == "frames" else "Ingredients")
     if job.plan.start is not None:
         left = flow.attach_frames(job.plan.start, job.plan.end)
@@ -274,28 +305,30 @@ def _prepare(flow: FlowAdapter, root: Path, job: _Job, *, model: str, duration_s
 @studio_tool("studio_flow_generate", ("flow", "generate"))
 def studio_flow_generate(
     *, project_dir: str, shot_id: str, auto_submit: bool = False, flow_assets: list[str] | None = None,
-    model: str = DEFAULT_FLOW_MODEL, duration_sec: int = 8, aspect: str | None = None,
+    model: str = DEFAULT_FLOW_MODEL, duration_sec: int | None = None, aspect: str | None = None,
     reference_mode: str = "auto", background: bool = True,
 ) -> dict[str, Any]:
     """Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate.
 
-    aspect defaults to the film's frame shape (9:16 for a short). reference_mode is frames, ingredients or auto
+    duration_sec defaults to the shot's own length (the result says which value was used and why); the studio reads
+    the length back from Flow and refuses to submit or hand over if it differs. aspect defaults to the film's frame
+    shape (9:16 for a short). reference_mode is frames, ingredients or auto
     (frames when the shot has an approved start keyframe). background keeps the Chrome window where it is during
     an auto_submit run; an assisted run always brings it forward so you can press Generate."""
     root = Path(project_dir).expanduser()
     selectors = load_selectors()
     FlowAdapter(None, selectors).require_captured()  # type: ignore[arg-type]
     job = _preflight(root, shot_id, auto_submit=auto_submit, aspect=aspect, reference_mode=reference_mode,
-                     selectors=selectors)
+                     selectors=selectors, duration_sec=duration_sec)
     flow = _open_flow(root, selectors, auto_submit=auto_submit, background=background)
     assets = list(flow_assets or [])
     (left, _baseline), attempts = _attempt(lambda: _prepare(
-        flow, root, job, model=model, duration_sec=duration_sec, flow_assets=assets, auto_submit=auto_submit))
+        flow, root, job, model=model, flow_assets=assets, auto_submit=auto_submit))
     update_shot_state(root, shot_id, flow_wave=None)  # a hand-run generate starts the shot over for the wave runner
     outcome = flow.submit(auto_submit=auto_submit)  # never retried: a second Generate would spend credits twice
     return _generate_report(root, job, left, outcome, attempts, flow.background, assets,
-                            {"model": model, "duration_sec": duration_sec, "aspect": job.aspect,
-                             "resolution": "720p", "count": 1})
+                            {"model": model, "duration_sec": job.seconds, "duration_source": job.seconds_source,
+                             "aspect": job.aspect, "resolution": "720p", "count": 1})
 
 
 def _generate_report(root: Path, job: _Job, left: list[Path], outcome: dict[str, Any], attempts: int,
@@ -329,7 +362,7 @@ def _collect_clip(root: Path, flow: FlowAdapter, shot_id: str, prompt: str, qual
     # Same take checks as every other lane (pre-release review HIGH 11): never record an unjudged take.
     take = shots.register_take(root, shot_id, entry["dest"], lane="F")
     return {"ok": True, "status": "downloaded", "shot_id": shot_id, "path": entry["dest"], "sha256": entry["sha256"],
-            "take": take.get("take_id") or take.get("take", {}).get("id"), "verdict": take.get("verdict"),
+            "route": flow.last_download_route, "take": take.get("take_id") or take.get("take", {}).get("id"), "verdict": take.get("verdict"),
             "next_step": take.get("next_step") or (
                 f"Review the take, then run: agstudio take choose --project-dir {root} --shot-id {shot_id} "
                 f"--take-id {take.get('take_id') or 'TAKE_ID'}")}
@@ -396,7 +429,7 @@ def _failed_row(root: Path, shot_id: str, err: StudioError, **extra: Any) -> dic
 @dataclass(frozen=True)
 class _WaveOpts:
     model: str
-    duration_sec: int
+    duration_sec: int | None
     aspect: str | None
     reference_mode: str
     quality: str
@@ -407,9 +440,9 @@ class _WaveOpts:
 def _submit_one(flow: FlowAdapter, root: Path, shot_id: str, opts: _WaveOpts) -> tuple[_Job, int, int]:
     """Check, fill and press Generate for one shot. Returns (job, baseline, attempts)."""
     job = _preflight(root, shot_id, auto_submit=True, aspect=opts.aspect, reference_mode=opts.reference_mode,
-                     selectors=opts.selectors)
+                     selectors=opts.selectors, duration_sec=opts.duration_sec)
     (_left, baseline), attempts = _attempt(lambda: _prepare(
-        flow, root, job, model=opts.model, duration_sec=opts.duration_sec, flow_assets=opts.flow_assets, auto_submit=True))
+        flow, root, job, model=opts.model, flow_assets=opts.flow_assets, auto_submit=True))
     flow.submit(auto_submit=True)
     update_shot_state(root, shot_id, flow_wave="submitted")
     return job, baseline, attempts
@@ -438,7 +471,8 @@ def _submit_wave(flow: FlowAdapter, root: Path, ids: list[str], opts: _WaveOpts,
         collect.append(shot_id)
         base = baseline if base is None else base
         fresh += 1
-        rows[shot_id] = _row(shot_id, "submitted", reference_mode=job.plan.mode, attempts=attempts)
+        rows[shot_id] = _row(shot_id, "submitted", reference_mode=job.plan.mode, attempts=attempts,
+                             duration_sec=job.seconds, duration_source=job.seconds_source)
     return collect, fresh, base
 
 
@@ -474,20 +508,21 @@ def _collect_wave(flow: FlowAdapter, root: Path, collect: list[str], opts: _Wave
                                  "reason": "Flow has not finished this clip yet. Run the wave again to collect it, or run "
                                            "flow generate for this shot by hand to start it over."}
                 continue
-            mine = {k: v for k, v in rows.get(shot_id, {}).items() if k in ("reference_mode", "attempts")}
+            mine = {k: v for k, v in rows.get(shot_id, {}).items() if k in _KEPT_ROW_KEYS}
             rows[shot_id] = _failed_row(root, shot_id, err, **mine)
 
 
 def _download_one(flow: FlowAdapter, root: Path, shot_id: str, opts: _WaveOpts, rows: dict[str, dict[str, Any]]) -> None:
     prompt, _shot = _shot_prompt(root, shot_id)
     got = _collect_clip(root, flow, shot_id, prompt, opts.quality)
-    mine = {k: v for k, v in rows.get(shot_id, {}).items() if k in ("reference_mode", "attempts")}
+    mine = {k: v for k, v in rows.get(shot_id, {}).items() if k in _KEPT_ROW_KEYS}
     if got["status"] != "downloaded":
         rows[shot_id] = _row(shot_id, "failed", reason=f"the clip was not taken in: {got['reason']}", **mine)
         update_shot_state(root, shot_id, flow_wave="failed", flow_wave_reason=str(got["reason"])[:200])
         return
     update_shot_state(root, shot_id, flow_wave="downloaded", flow_wave_take=got["take"])
-    rows[shot_id] = _row(shot_id, "downloaded", path=got["path"], take=got["take"], verdict=got["verdict"], **mine)
+    rows[shot_id] = _row(shot_id, "downloaded", path=got["path"], take=got["take"], verdict=got["verdict"],
+                         route=got["route"], **mine)
 
 
 def _wave_report(queue: list[str], skipped: dict[str, dict[str, Any]], rows: dict[str, dict[str, Any]],
@@ -511,7 +546,7 @@ def _wave_report(queue: list[str], skipped: dict[str, dict[str, Any]], rows: dic
 @studio_tool("studio_flow_wave", ("flow", "wave"))
 def studio_flow_wave(
     *, project_dir: str, shot_ids: list[str] | None = None, wave_size: int = DEFAULT_WAVE_SIZE,
-    spacing_sec: float = DEFAULT_SPACING_SEC, model: str = DEFAULT_FLOW_MODEL, duration_sec: int = 8,
+    spacing_sec: float = DEFAULT_SPACING_SEC, model: str = DEFAULT_FLOW_MODEL, duration_sec: int | None = None,
     aspect: str | None = None, reference_mode: str = "auto", quality: str = "720p",
     flow_assets: list[str] | None = None,
 ) -> dict[str, Any]:

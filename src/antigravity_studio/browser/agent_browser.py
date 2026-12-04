@@ -240,6 +240,9 @@ class AgentBrowser:
     def click(self, selector: str) -> None:
         self.run(["click", selector])
 
+    def hover(self, selector: str) -> None:
+        self.run(["hover", selector])
+
     def fill(self, selector: str, text: str) -> None:
         self.run(["fill", selector, text])
 

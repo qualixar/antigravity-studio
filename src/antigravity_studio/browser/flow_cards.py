@@ -5,6 +5,10 @@ in the page, so a card further down is simply not there until the list is scroll
 small page script in steps (look, scroll to the top, then scroll down), bounded to ``MAX_CARD_STEPS``. The script
 matches the Download button by its exact label, and tells a card that shows a Retry control (Flow could not make
 that clip) from one that is merely missing, so a failed generation is reported at once instead of after a timeout.
+
+Newer Flow builds draw a card's Download control only on hover, or only on the clip's edit page. A card that matches
+the prompt but shows neither Download nor Retry is tagged with ``CARD_MARK_ATTR`` and reported as ``nodownload``; the
+caller hovers it and looks again, then falls back to the edit page (see ``flow_edit``).
 """
 
 from __future__ import annotations
@@ -18,21 +22,25 @@ from antigravity_studio.browser.agent_browser import AgentBrowser
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 
 CARD_DOWNLOAD_ATTR = "data-agstudio-download"
+CARD_MARK_ATTR = "data-agstudio-card"  # the card itself, when it has no Download control
 MAX_CARD_STEPS = 12
 CARD_SCROLL_SETTLE_SEC = 0.4  # the scroller draws newly visible cards a moment after it moves
 DEFAULT_DOWNLOAD_LABEL = "Download"
 DEFAULT_RETRY_LABEL = "Retry"
+DEFAULT_REUSE_LABEL = "Reuse prompt"
 DEFAULT_VIEWPORT = "cdk-virtual-scroll-viewport"
 SCROLL_MODES = ("none", "top", "down")
 
 # Placeholders are filled with JSON literals, so no prompt text or label can break out of the script.
 _SCRIPT = """(()=>{
-const want=__WANT__,mode=__MODE__,dl=__DL__,rt=__RT__,vsel=__VSEL__,attr=__ATTR__;
+const want=__WANT__,mode=__MODE__,dl=__DL__,rt=__RT__,vsel=__VSEL__,attr=__ATTR__,ru=__RU__,cattr=__CATTR__;
 const sq=t=>(t||'').replace(/\\s+/g,'');
 const isDl=e=>(e.getAttribute('aria-label')||'').trim()===dl;
 const isRt=e=>{const l=(e.getAttribute('aria-label')||e.textContent||'').trim();return l===rt||l.endsWith(' '+rt)};
+const isRu=e=>(e.getAttribute('aria-label')||'').trim()===ru;
 const ctl=e=>isDl(e)||isRt(e);
 document.querySelectorAll('['+attr+']').forEach(e=>e.removeAttribute(attr));
+document.querySelectorAll('['+cattr+']').forEach(e=>e.removeAttribute(cattr));
 const hits=[],failed=[];
 for(const b of [...document.querySelectorAll('button')].filter(ctl)){
 let n=b;for(let d=0;d<12&&n;d++){n=n.parentElement;if(!n)break;
@@ -40,6 +48,12 @@ if([...n.querySelectorAll('button')].filter(ctl).length>1)break;
 if(sq(n.textContent).includes(want)){if(!/\\d{1,3}%/.test(n.textContent))(isDl(b)?hits:failed).push(b);break}}}
 if(hits.length){hits[0].setAttribute(attr,'1');hits[0].scrollIntoView({block:'center'});return 'found'}
 if(failed.length)return 'failed';
+const bare=[];
+for(const b of [...document.querySelectorAll('button')].filter(isRu)){
+let n=b;for(let d=0;d<12&&n;d++){n=n.parentElement;if(!n)break;
+if([...n.querySelectorAll('button')].filter(isRu).length>1)break;
+if(sq(n.textContent).includes(want)){if(!/\\d{1,3}%/.test(n.textContent)&&![...n.querySelectorAll('button')].some(ctl))bare.push(n);break}}}
+if(bare.length){bare[0].setAttribute(cattr,'1');bare[0].scrollIntoView({block:'center'});return 'nodownload'}
 if(mode==='none')return 'missing:more';
 const vp=document.querySelector(vsel);
 if(mode==='top'){if(vp)vp.scrollTop=0;window.scrollTo(0,0);return 'missing:more'}
@@ -52,19 +66,21 @@ return moved?'missing:more':'missing:end';
 
 
 def card_script(want: str, mode: str, *, download: str = DEFAULT_DOWNLOAD_LABEL, retry: str = DEFAULT_RETRY_LABEL,
-                viewport: str = DEFAULT_VIEWPORT) -> str:
+                viewport: str = DEFAULT_VIEWPORT, reuse: str = DEFAULT_REUSE_LABEL) -> str:
     """The page script for one lookup step. ``want`` is the shot's prompt with all whitespace removed.
 
     It answers ``found`` (the card's Download button now carries ``CARD_DOWNLOAD_ATTR``), ``failed`` (the card shows
-    Retry and has no Download), ``missing:more`` (not on screen; the list scrolled, or has not yet) or
+    Retry and has no Download), ``nodownload`` (the card is there, finished, with neither control; it now carries
+    ``CARD_MARK_ATTR``), ``missing:more`` (not on screen; the list scrolled, or has not yet) or
     ``missing:end`` (not on screen and the list cannot scroll further). Mode: ``none`` only looks, ``top`` also
     scrolls to the top, ``down`` also scrolls one step down (the list first, the window as the fallback).
     """
     if mode not in SCROLL_MODES:
         raise ValueError(f"unknown scroll mode '{mode}'")
-    fills = {"WANT": want, "MODE": mode, "DL": download, "RT": retry, "VSEL": viewport, "ATTR": CARD_DOWNLOAD_ATTR}
+    fills = {"WANT": want, "MODE": mode, "DL": download, "RT": retry, "VSEL": viewport, "ATTR": CARD_DOWNLOAD_ATTR,
+             "RU": reuse, "CATTR": CARD_MARK_ATTR}
     # One pass, so text inside a prompt that looks like a placeholder is never filled in a second time.
-    return re.sub(r"__(WANT|MODE|DL|RT|VSEL|ATTR)__", lambda m: json.dumps(fills[m.group(1)]), _SCRIPT)
+    return re.sub(r"__(WANT|MODE|DL|RT|VSEL|ATTR|RU|CATTR)__", lambda m: json.dumps(fills[m.group(1)]), _SCRIPT)
 
 
 def clip_not_found() -> StudioError:
@@ -98,14 +114,18 @@ class CardsMixin:
 
         return {"download": named("download_button", "name", DEFAULT_DOWNLOAD_LABEL),
                 "retry": named("retry_button", "name", DEFAULT_RETRY_LABEL),
-                "viewport": named("result_viewport", "value", DEFAULT_VIEWPORT)}
+                "viewport": named("result_viewport", "value", DEFAULT_VIEWPORT),
+                "reuse": named("result_card", "name", DEFAULT_REUSE_LABEL)}
 
     def _card_status(self, want: str, mode: str, labels: dict[str, str]) -> str:
         reply = self.browser.evaluate(card_script(want, mode, **labels))
         return str(reply.get("result", reply) if isinstance(reply, dict) else reply)
 
-    def _mark_card_download(self, prompt: str) -> None:
-        """Tag the Download button of the finished card whose text contains ``prompt`` (whitespace ignored).
+    def _mark_card_download(self, prompt: str) -> str:
+        """Find the finished card whose text contains ``prompt`` (whitespace ignored).
+
+        Returns ``found`` (its Download button is tagged with ``CARD_DOWNLOAD_ATTR``) or ``nodownload`` (the card is
+        there but, even after a hover, shows no Download control; it is tagged with ``CARD_MARK_ATTR``).
 
         Looks at what is on screen, then scrolls to the top of the list and down in steps (``MAX_CARD_STEPS`` looks
         in all). A card showing Retry raises ``flow_generation_failed`` straight away."""
@@ -114,10 +134,23 @@ class CardsMixin:
             mode = "none" if step == 0 else "top" if step == 1 else "down"
             status = self._card_status(want, mode, labels)
             if status == "found":
-                return
+                return "found"
+            if status == "nodownload":
+                return self._after_hover(want, labels)
             if status == "failed":
                 raise generation_failed()
             if mode == "down" and status == "missing:end":
                 break
             self._sleep(CARD_SCROLL_SETTLE_SEC)
         raise clip_not_found()
+
+    def _after_hover(self, want: str, labels: dict[str, str]) -> str:
+        """Newer Flow builds draw a card's Download only on hover: hover the tagged card and look once more."""
+        try:
+            self.browser.hover(f'[{CARD_MARK_ATTR}="1"]')
+        except StudioError as err:
+            if err.failure.error_class is not ErrorClass.UI_CHANGED:
+                raise
+            return "nodownload"  # the card cannot be hovered; the edit page is the way left
+        self._sleep(CARD_SCROLL_SETTLE_SEC)
+        return "found" if self._card_status(want, "none", labels) == "found" else "nodownload"

@@ -78,6 +78,25 @@ The studio finds a clip by scrolling Flow's results list in steps until the card
 takes the button labelled exactly "Download". If that card shows Retry, Flow could not make the clip: the studio says
 so at once (`flow_generation_failed`) instead of waiting, and never presses Retry, because a retry spends credits.
 
+## Length, clearing and the edit page
+
+Without `--duration-sec` the clip length is the shot's own `duration_sec` (rounded to whole seconds; a shot under 3 s
+is made at Flow's 3 s minimum, and a shot over 15 s is refused so you can split it). The result's `settings` names the
+value and where it came from. After setting Length the studio reads the slider (and the settings summary, when it
+shows seconds) back from the page, and again just before Generate is pressed or handed over. If Flow shows a different
+length it stops with `flow_duration_not_set` ("Flow still shows 3s, not the 8s this shot needs; nothing was
+submitted"), in assisted and auto-submit mode alike.
+
+Clearing the prompt before a download checks first and does nothing when the box is already empty, so Clear can no
+longer fail a download.
+
+Newer Flow builds draw a card's Download button only on hover, or only on the clip's own page (`/edit/<uuid>`). When
+the card for the shot's prompt is there without one, the studio hovers it, then opens the clip's edit page (by the
+card's link, or by clicking the card), presses the top-bar Download, chooses the 720p original, collects the file and
+returns to the project. The result's `route` says `grid` or `edit_page`. It never presses a 4K or Upscaled option; if
+only those are offered it stops with `flow_original_unavailable`. The `edit_download_button` and
+`download_quality_option` selectors are not yet proven on a live page.
+
 ## Challenges stop the run
 
 If Google asks for a check (a sign-in prompt, a captcha, "verify it's you", "unusual traffic", "you are
