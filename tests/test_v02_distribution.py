@@ -43,7 +43,7 @@ def test_versions_are_in_lockstep() -> None:
     npm = json.loads((REPO / "npm" / "package.json").read_text(encoding="utf-8"))["version"]
     mcp_args = json.loads((REPO / "plugin" / "mcp_config.json").read_text(encoding="utf-8"))["mcpServers"]["studio"]["args"]
     server = json.loads((REPO / "server.json").read_text(encoding="utf-8"))["version"]
-    assert py == plugin == npm == server == __version__ == "0.3.2"
+    assert py == plugin == npm == server == __version__ == "0.3.3"
     assert f"antigravity-studio=={py}" in mcp_args
 
 
@@ -84,7 +84,8 @@ def test_install_plugin_prints_gemini_app_and_claude_code_setup(tmp_path: Path) 
     assert Path(first).is_absolute()
     assert "Local MCP" in " ".join(gem["instructions"])
     assert gem["skill_markdown"].startswith("---\nname: antigravity-studio")
-    assert by_target["claude-code"]["command"].startswith("claude mcp add --scope user antigravity-studio -- ")
+    assert by_target["claude-code"]["mcp_command"].startswith("claude mcp add --scope user antigravity-studio -- ")
+    assert by_target["claude-code"]["command"].startswith("claude plugin marketplace add qualixar/antigravity-studio")
     assert install_plugin("vscode")["ok"] is False
 
 

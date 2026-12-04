@@ -10,8 +10,8 @@
 #   3. runs `agstudio setup` (or `agstudio doctor` if this build has no setup command yet)
 # Re-running is safe: it reinstalls or upgrades in place. No telemetry, no other downloads.
 
-# Pinned versions. Override from the environment, e.g. AGSTUDIO_VERSION=0.3.2 sh install.sh
-AGSTUDIO_VERSION="${AGSTUDIO_VERSION:-0.3.2}"
+# Pinned versions. Override from the environment, e.g. AGSTUDIO_VERSION=0.3.3 sh install.sh
+AGSTUDIO_VERSION="${AGSTUDIO_VERSION:-0.3.3}"
 UV_VERSION="${UV_VERSION:-0.13.12}"
 # Right after a release PyPI can take a minute to show the new version everywhere: retry a few times.
 INSTALL_TRIES="${AGSTUDIO_INSTALL_TRIES:-5}"
@@ -49,7 +49,7 @@ trap on_exit EXIT
 # Reject odd version strings before they reach a URL or a command line.
 case "$AGSTUDIO_VERSION$UV_VERSION" in
   *[!0-9A-Za-z.+!-]*) fail "AGSTUDIO_VERSION or UV_VERSION has unexpected characters." \
-    "unset them, or set plain versions such as 0.3.2." ;;
+    "unset them, or set plain versions such as 0.3.3." ;;
 esac
 
 case "$INSTALL_TRIES$INSTALL_WAIT" in

@@ -1,6 +1,6 @@
 {
   "name": "@qualixar/antigravity-studio",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Verified AI film, movie and Shorts studio for Google Antigravity, the Gemini app and Claude: MCP server + CLI with 7 fail-closed reliability gates. Thin launcher for the antigravity-studio Python package.",
   "mcpName": "io.github.qualixar/antigravity-studio",
   "bin": {

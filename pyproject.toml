@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "antigravity-studio"
-version = "0.3.2"
+version = "0.3.3"
 description = "Verified AI film, movie and Shorts studio for Google Antigravity, Gemini and Claude: MCP server + CLI + 7 fail-closed reliability gates over Google Flow, Flow Music, Genie, Stitch, HyperFrames and FFmpeg."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -58,6 +58,7 @@ identity = ["opencv-python-headless>=4.10,<6"]
 dev = [
   "pytest>=8.3.0,<10.0.0",
   "pytest-cov>=5.0.0,<8.0.0",
+  "pytest-xdist>=3.6.0,<4.0.0",
   "ruff>=0.8.0,<1.0.0",
 ]
 
@@ -77,8 +78,13 @@ include = [
   "src/antigravity_studio/**",
   ".antigravity/**",
   "plugin/**",
+  "plugin-src/**",
+  "plugins/**",
+  ".claude-plugin/**",
+  ".agents/plugins/**",
   "scripts/setup.sh",
   "scripts/gen_cli_docs.py",
+  "scripts/build_plugins.py",
   "install.sh",
   "install.ps1",
   "tests/**",

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import __version__
+from antigravity_studio import __version__, tool_profiles
 from antigravity_studio.doctor import run_doctor
 from antigravity_studio.downloads import watch_downloads
 from antigravity_studio.export import export_desktop
@@ -130,7 +130,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"agstudio {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("mcp", help="Run the Antigravity Studio MCP server over stdio (no other stdout output).")
+    p_mcp = sub.add_parser("mcp", help="Run the Antigravity Studio MCP server over stdio (no other stdout output).")
+    p_mcp.add_argument("--profile", default=None,
+                       help="Tool profile(s) to list, comma-separated: " + ", ".join(tool_profiles.profile_names())
+                       + f". Default all, or ${tool_profiles.ENV_VAR}. Trimmed profiles reach every tool through "
+                       "studio_tool_call.")
+    p_mcp.add_argument("--list-profiles", action="store_true",
+                       help="Print each profile's tool count and exit (does not start the server).")
+    p_mcp.add_argument("--json", action="store_true", dest="as_json")
 
     p_doc = sub.add_parser("doctor", help="Verify ffmpeg, HyperFrames, live Chrome CDP, Recordly, and MCPs.")
     p_doc.add_argument("--json", action="store_true", dest="as_json")
@@ -239,6 +246,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ip.add_argument("--launcher", choices=LAUNCHERS, default="auto")
     p_ip.add_argument("--plugins-dir", default=None, help="Override the Antigravity global plugins folder.")
     p_ip.add_argument("--dry-run", action="store_true")
+    p_ip.add_argument("--profile", default=tool_profiles.ALL,
+                      help="MCP tool profile baked into the launcher (default all): " + ", ".join(tool_profiles.profile_names()))
     p_ip.add_argument("--json", action="store_true", dest="as_json")
 
     p_is = sub.add_parser("install-skills", help="Install companion skills (brief2mp4, brief2motion) from pinned releases.")
@@ -321,13 +330,39 @@ def _run_movie(args: argparse.Namespace) -> dict:
     return movie_mix(pdir, fmt=args.fmt, output_rel=args.output, duck_impacts=args.duck_impacts)
 
 
+def _run_mcp(args: argparse.Namespace) -> int:
+    """Start the server, or list profiles. A bad profile is reported on stderr: stdout belongs to JSON-RPC."""
+    raw = tool_profiles.selected_raw(args.profile)
+    try:
+        tool_profiles.parse_selection(raw)
+    except tool_profiles.UnknownProfile as exc:
+        if args.list_profiles and args.as_json:
+            print(json.dumps({"ok": False, "error": str(exc), "code": "unknown_profile"}, indent=2))
+        else:
+            print(f"agstudio mcp: {exc}", file=sys.stderr)
+        return 2
+    if args.list_profiles:
+        from antigravity_studio.mcp_server import all_tool_names
+
+        report = tool_profiles.describe(all_tool_names(), tool_profiles.canonical(raw))
+        if args.as_json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(f"MCP tool profiles ({report['total_tools']} tools; selected: {report['selected']})")
+            for name, row in report["profiles"].items():
+                print(f"  {name:<6} {row['listed_tools']:>3} listed  {row['description']}")
+            print(report["note"])
+        return 0
+    run_mcp_server(raw)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
     if args.command == "mcp":
-        run_mcp_server()
-        return 0
+        return _run_mcp(args)
 
     as_json = bool(getattr(args, "as_json", False))
 
@@ -444,7 +479,8 @@ def main(argv: list[str] | None = None) -> int:
             return _emit(verify_copyright(Path(args.project_dir).expanduser()), as_json)
         if args.command == "install-plugin":
             return _emit(
-                install_plugin(args.target, launcher=args.launcher, plugins_dir=args.plugins_dir, dry_run=args.dry_run),
+                install_plugin(args.target, launcher=args.launcher, plugins_dir=args.plugins_dir, dry_run=args.dry_run,
+                               profile=args.profile),
                 as_json,
             )
         if args.command == "install-skills":

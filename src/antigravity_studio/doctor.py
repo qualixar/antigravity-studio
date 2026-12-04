@@ -250,6 +250,7 @@ def run_doctor() -> dict[str, Any]:
             "In Gemini for Mac, enable 'Allow full file access' on the Local MCP connector. Only if probes are still "
             "blocked, add Gemini in System Settings -> Privacy & Security -> Files and Folders."
         )
+    profiles = _mcp_profiles(warnings)
     if not plugin_installed:
         install_hints.append("Optional: `agstudio install-plugin --target antigravity` adds the native Antigravity plugin.")
 
@@ -271,7 +272,26 @@ def run_doctor() -> dict[str, Any]:
         "warnings": warnings,
         "install_hints": install_hints,
         "studio": _studio_readiness(),
+        "mcp_profiles": profiles,
     }
+
+
+def _mcp_profiles(warnings: list[str]) -> dict[str, Any]:
+    """How many tools each MCP profile lists, and whether the environment selects a valid one."""
+    from antigravity_studio import tool_profiles
+    from antigravity_studio.mcp_server import (
+        all_tool_names,  # lazy: the server module imports this one
+    )
+
+    raw = tool_profiles.selected_raw(None)
+    try:
+        selected = tool_profiles.canonical(raw)
+    except tool_profiles.UnknownProfile as exc:
+        warnings.append(f"{tool_profiles.ENV_VAR}: {exc}")
+        selected = f"invalid ({raw})"
+    report = tool_profiles.describe(all_tool_names(), selected)
+    return {"selected": report["selected"], "total_tools": report["total_tools"], "env_var": report["env_var"],
+            "listed_tools": {name: row["listed_tools"] for name, row in report["profiles"].items()}}
 
 
 def _studio_readiness() -> dict[str, Any]:

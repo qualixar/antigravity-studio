@@ -1,6 +1,6 @@
 # MCP tools and CLI reference
 
-The server exposes 90 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 67 production tools added in 0.3 and 0.3.2 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
+The server exposes every studio tool over stdio (`agstudio mcp`; `agstudio mcp --list-profiles` prints the count): the hand-written core tools in the first table, and the production tools added from 0.3 in the tables grouped by area after it. [Tool profiles](#tool-profiles) let a host list fewer of them. Every tool returns a JSON object; failures carry
 `ok: false` (or `passed: false` for gates) and a human-readable `error` or `issues` list. Parameters below are
 generated from the server's own schemas. `project_dir` accepts `~`.
 
@@ -29,6 +29,44 @@ generated from the server's own schemas. `project_dir` accepts `~`.
 | `studio_movie_status` | `project_dir` | Report Cast Vault refs, SHA-256-verified shots, missing music stems, and the next concrete action. |
 | `studio_movie_cast_check` | `project_dir` | Gate 2 for movies: per-character drift contact strips and palette coherence across every shot. |
 | `studio_movie_mix` | `project_dir`, `format` = `None`, `output_rel` = `"exports/movie_master.mp4"` | Stitch verified shots + character dialogue + SFX + sidechain-ducked Flow Music stems + visual tail; master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions. |
+
+## Tool profiles
+
+Every tool schema a host loads costs context before the agent does any work. A profile lists a slice of the tools;
+the rest stay reachable, so choosing a small profile never takes a capability away.
+
+| Profile | Listed tools | For |
+|---|---|---|
+| `all` (default) | 90 | Every tool listed, exactly as before 0.3.3. |
+| `film` | 90 | Movies and the Shorts cut from them. A film uses nearly every tool, so `film` lists them all. |
+| `short` | 48 | Shorts, Reels and faceless videos, with Flow and Downloads intake. |
+| `brand` | 32 | Brand films in Director Mode: review steps, end card, master, copyright pre-flight, Desktop package. |
+| `core` | 21 | The smallest list: doctor, status, next step, receipts, the gates, conversation mode and setup. |
+
+The counts include the three catalog tools that every trimmed profile adds. `agstudio mcp --list-profiles --json`
+prints the counts for the installed version, and `agstudio doctor` reports them too.
+
+**The catalog.** A trimmed server also lists `studio_tools_find` (search every tool by what it does),
+`studio_tool_schema` (one tool's exact arguments) and `studio_tool_call` (run any tool by name). `studio_tool_call`
+runs the tool through the full server, so its arguments are checked against the same schema and it runs the same
+function with the same approvals, gates and receipts as a listed tool. The server's instructions tell the agent
+this, so with `core` an agent can still make a whole film: it simply looks a tool up before its first use.
+
+**Choosing.**
+
+```bash
+agstudio mcp --profile core              # one profile
+agstudio mcp --profile short,brand       # a union; core is always included
+AGSTUDIO_MCP_PROFILE=brand agstudio mcp  # the environment variable; --profile wins over it
+agstudio install-plugin --target all --profile core   # write the choice into every host's launcher
+```
+
+`all` (or `film`) anywhere in a selection means every tool. An unknown name stops the server before it starts,
+with a plain message on stderr listing the valid names; stdout carries nothing but JSON-RPC.
+
+**What profiles do not change.** The CLI always has every command (`agstudio <command> --json`). How much a person
+approves is not a profile: a project starts in Director mode (`studio_init` defaults to `execution_mode` =
+`director`) and Flow in assisted mode (you press Generate), whatever tools are listed.
 
 ## Production tools (0.3)
 

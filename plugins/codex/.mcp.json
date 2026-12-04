@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "antigravity-studio": {
+      "command": "uvx",
+      "args": [
+        "--quiet",
+        "--from",
+        "antigravity-studio==0.3.3",
+        "agstudio",
+        "mcp"
+      ],
+      "env_vars": [
+        "AGSTUDIO_MCP_PROFILE"
+      ],
+      "startup_timeout_sec": 120,
+      "tool_timeout_sec": 900
+    }
+  }
+}

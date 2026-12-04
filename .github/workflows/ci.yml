@@ -22,7 +22,7 @@ jobs:
         os: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
         python: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '["3.11","3.12","3.13"]' || '["3.12"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25  # macOS + Python 3.11 needs ~15.5 min for the full suite (0.3.2 CI)
+    timeout-minutes: 15  # tests run in parallel (-n auto); the slowest job took ~15.5 min serially in 0.3.2 CI
     defaults:
       run:
         shell: bash
@@ -35,21 +35,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Platform libraries (FFmpeg itself is bundled with the package)
+      - name: Platform libraries (FFmpeg is bundled with the package, so no system FFmpeg is installed)
         timeout-minutes: 3
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             # No `apt-get update` (Ubuntu mirrors have hung CI twice); FriBiDi is only needed for the Hindi caption tests.
             sudo apt-get install -y --no-install-recommends libfribidi0 || echo 'libfribidi0 not installed'
           elif [ "$RUNNER_OS" = "macOS" ]; then
-            brew install ffmpeg fribidi
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install fribidi
           else
-            choco install ffmpeg -y --no-progress
             # Hindi shaping on Windows: the documented MSYS2 recipe (same as the FriBiDi hint in doctor)
             /c/msys64/usr/bin/bash -lc "pacman -Sy --noconfirm mingw-w64-ucrt-x86_64-fribidi"
             echo 'C:\msys64\ucrt64\bin' >> "$GITHUB_PATH"
           fi
       - run: uv sync --extra dev
-      - run: uv run ruff check src tests
-      - run: uv run pytest --cov=antigravity_studio --cov-fail-under=80
+      - run: uv run ruff check src tests scripts
+      - run: uv run python scripts/build_plugins.py --check
+      - run: uv run pytest -n auto --cov=antigravity_studio --cov-fail-under=80
       - run: node npm/bin/antigravity-studio.js doctor --json

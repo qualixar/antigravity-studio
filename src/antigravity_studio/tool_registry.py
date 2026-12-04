@@ -151,11 +151,14 @@ def _check_signature(name: str, fn: Callable[..., Any]) -> None:
 # --------------------------------------------------------------------------- MCP surface
 
 
-def register_mcp(mcp: Any) -> int:
-    """Add every registered tool to an MCPServer. Returns the count."""
+def register_mcp(mcp: Any, keep: frozenset[str] | None = None) -> int:
+    """Add registered tools to an MCPServer (only those in ``keep`` when given). Returns the count added."""
+    added = 0
     for spec in load_all():
-        mcp.add_tool(_mcp_wrapper(spec), name=spec.name, description=spec.summary)
-    return len(_REGISTRY)
+        if keep is None or spec.name in keep:
+            mcp.add_tool(_mcp_wrapper(spec), name=spec.name, description=spec.summary)
+            added += 1
+    return added
 
 
 def _mcp_wrapper(spec: ToolSpec) -> Callable[..., dict[str, Any]]:

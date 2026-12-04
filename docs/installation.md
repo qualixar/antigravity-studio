@@ -59,15 +59,56 @@ Step-by-step guide with upgrades and fixes: [Gemini app setup](gemini-app.md).
 
 ## Claude Code
 
-```bash
-uvx antigravity-studio install-plugin --target claude-code
-```
-
-It prints one command for you to run, for example:
+Install the plugin (MCP server, skills, agents and commands) from this repository's marketplace:
 
 ```bash
-claude mcp add --scope user antigravity-studio -- /absolute/path/to/uvx --quiet --from antigravity-studio==0.3.2 agstudio mcp
+claude plugin marketplace add qualixar/antigravity-studio
+claude plugin install antigravity-studio@antigravity-studio
 ```
+
+Restart Claude Code and run `/mcp` to see it connected. The plugin starts the server with
+`uvx --from antigravity-studio==<version>`, so uv must be installed. `claude plugin update antigravity-studio` gets
+new versions. If you connected the studio earlier with `claude mcp add`, remove that entry
+(`claude mcp remove antigravity-studio`) so the tools are not listed twice.
+
+MCP server only, without skills: `uvx antigravity-studio install-plugin --target claude-code` prints a
+`claude mcp add` command with an absolute launcher, for example:
+
+```bash
+claude mcp add --scope user antigravity-studio -- /absolute/path/to/uvx --quiet --from antigravity-studio==0.3.3 agstudio mcp
+```
+
+## Codex
+
+```bash
+codex plugin marketplace add qualixar/antigravity-studio
+codex plugin add antigravity-studio@antigravity-studio
+```
+
+Start a new Codex session to load it. Codex plugins carry skills and MCP servers, so the studio's agents and commands
+arrive as skills (Codex lists them as `antigravity-studio:studio-film`, `antigravity-studio:studio-verify`, ...). The plugin
+passes `AGSTUDIO_MCP_PROFILE` through to the server. MCP server only: `agstudio install-plugin --target codex` prints
+a `codex mcp add` command.
+
+## What each plugin contains
+
+| Part | Antigravity | Claude Code | Codex |
+|---|---|---|---|
+| MCP server | `mcp_config.json` | `.mcp.json` | `.mcp.json` |
+| Skills: antigravity-studio, studio-film, studio-short, studio-brand, studio-cast-lock, studio-setup | yes | yes | yes |
+| Agents: studio-director, cast-guardian, reliability-gatekeeper | subagents | agents | skills (`antigravity-studio:studio-director`, ...) |
+| Commands: studio, studio-status, studio-doctor, studio-verify | skills (`/studio`, ...) | slash commands (`/antigravity-studio:studio`, ...) | skills (`antigravity-studio:studio`, ...) |
+| Always-on conversation rule | `rules/AGENTS.md` | in the main skill | in the main skill |
+
+All three are generated from `plugin-src/` by `scripts/build_plugins.py`; a test fails if any of them drifts.
+
+## Fewer tools in the host (optional)
+
+Add `--profile` to the `install-plugin` commands above to list fewer tools, for example
+`install-plugin --target all --profile core` (21 tools listed; the rest stay reachable through
+`studio_tool_call`). For another client, add `"--profile", "core"` after `"mcp"` in its args, or set
+`AGSTUDIO_MCP_PROFILE` (for the Claude Code and Codex plugins, set it in your shell profile and restart the app).
+See [Tool profiles](mcp-tools.md#tool-profiles).
 
 ## Any other MCP client
 

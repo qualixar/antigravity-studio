@@ -1,4 +1,4 @@
-"""Single stdio MCP server exposing 23 typed, fail-closed Antigravity Studio tools.
+"""The stdio MCP server: 23 hand-written tools here plus the registry tools, filtered by an optional profile.
 
 stdout belongs to the JSON-RPC stream: nothing in this module (or anything it imports) may print.
 """
@@ -6,11 +6,14 @@ stdout belongs to the JSON-RPC stream: nothing in this module (or anything it im
 from __future__ import annotations
 
 import json
+import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from antigravity_studio import tool_profiles
 from antigravity_studio.conversation import CONVERSATION_RULE
 from antigravity_studio.doctor import run_doctor
 from antigravity_studio.downloads import watch_downloads
@@ -34,29 +37,35 @@ from antigravity_studio.state import (
     set_execution_mode,
     summarize_status,
 )
-from antigravity_studio.tool_registry import register_mcp
+from antigravity_studio.tool_catalog import add_catalog_tools
+from antigravity_studio.tool_registry import load_all, register_mcp
 
-mcp = MCPServer(
-    "antigravity-studio",
-    instructions=(
-        "Verified AI film, movie and Shorts studio for Google Antigravity, Gemini and Claude "
-        "(NotebookLM, Pomelli, Stitch, Flow, Flow Music, Genie, HyperFrames, FFmpeg, 7 Reliability Gates). "
-        "Brand films: studio_init then loop studio_next_step (Director Mode pauses for approval). "
-        "Movies: studio_movie_init, studio_movie_status, studio_movie_cast_check, studio_movie_mix. "
-        "Shorts: studio_render_short_reel. Intake: studio_watch_downloads. Always run "
-        "studio_verify_copyright before studio_export_desktop. Never report success on a failed gate. "
-        + CONVERSATION_RULE
-    ),
+INSTRUCTIONS = (
+    "Verified AI film, movie and Shorts studio for Google Antigravity, Gemini and Claude "
+    "(NotebookLM, Pomelli, Stitch, Flow, Flow Music, Genie, HyperFrames, FFmpeg, 7 Reliability Gates). "
+    "Brand films: studio_init then loop studio_next_step (Director Mode pauses for approval). "
+    "Movies: studio_movie_init, studio_movie_status, studio_movie_cast_check, studio_movie_mix. "
+    "Shorts: studio_render_short_reel. Intake: studio_watch_downloads. Always run "
+    "studio_verify_copyright before studio_export_desktop. Never report success on a failed gate. "
+    + CONVERSATION_RULE
 )
 
+_DIRECT_TOOLS: list[Callable[..., dict[str, Any]]] = []
 
-@mcp.tool()
+
+def _direct(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """Mark a hand-written tool; ``build_server`` adds it exactly as ``@server.tool()`` would."""
+    _DIRECT_TOOLS.append(fn)
+    return fn
+
+
+@_direct
 def studio_doctor() -> dict[str, Any]:
     """Check ffmpeg, ffprobe, HyperFrames, live Chrome CDP, Recordly.app, and MCP configs."""
     return run_doctor()
 
 
-@mcp.tool()
+@_direct
 def studio_init(
     project_dir: str,
     project_id: str = "kairo-made-to-stay",
@@ -72,7 +81,7 @@ def studio_init(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_validate(project_dir: str) -> dict[str, Any]:
     """Run Gate 1: validate studio.manifest.json against Draft 2020-12 schema, unique paths, and runtime budget."""
     path = Path(project_dir).expanduser() / "studio.manifest.json"
@@ -84,19 +93,19 @@ def studio_validate(project_dir: str) -> dict[str, Any]:
         return {"ok": False, "error": f"Invalid manifest JSON: {exc}"}
 
 
-@mcp.tool()
+@_direct
 def studio_status(project_dir: str) -> dict[str, Any]:
     """Return SHA-256 verified artifact status, per-shot drift checks, and next deterministic step."""
     return summarize_status(Path(project_dir).expanduser())
 
 
-@mcp.tool()
+@_direct
 def studio_next_step(project_dir: str) -> dict[str, Any]:
     """Deterministically return the exact next incomplete or unverified production stage."""
     return compute_next_step(Path(project_dir).expanduser())
 
 
-@mcp.tool()
+@_direct
 def studio_record_receipt(
     project_dir: str,
     artifact_id: str,
@@ -122,13 +131,13 @@ def studio_record_receipt(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_record_failure(project_dir: str, artifact_id: str, reason: str) -> dict[str, Any]:
     """Record a rejected generation attempt against the bounded retry cap for an artifact."""
     return record_attempt_failure(Path(project_dir).expanduser(), artifact_id, reason)
 
 
-@mcp.tool()
+@_direct
 def studio_ingest_downloads(
     project_dir: str,
     source_path: str,
@@ -154,13 +163,13 @@ def studio_ingest_downloads(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_check_cast_drift(project_dir: str, shot_id: str | None = None) -> dict[str, Any]:
     """Run Gate 2: verify SHA-256 cast refs, extract all 3 keyframes, check stability, and persist verdict."""
     return run_cast_drift_gate(Path(project_dir).expanduser(), shot_id=shot_id)
 
 
-@mcp.tool()
+@_direct
 def studio_render_hyperframes(
     project_dir: str,
     mode: str = "endcard",
@@ -176,7 +185,7 @@ def studio_render_hyperframes(
     return {"ok": False, "error": f"Unknown mode '{mode}' (expected 'endcard' or 'brand_reveal')."}
 
 
-@mcp.tool()
+@_direct
 def studio_master_av(
     project_dir: str,
     output_rel: str = "exports/master.mp4",
@@ -190,13 +199,13 @@ def studio_master_av(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_verify_all(project_dir: str, master_rel: str = "exports/master.mp4") -> dict[str, Any]:
     """Run all 6 fail-closed reliability gates and bind exports/gates.json to live SHA-256 fingerprint."""
     return run_all_gates(Path(project_dir).expanduser(), master_rel=master_rel)
 
 
-@mcp.tool()
+@_direct
 def studio_review_step(
     project_dir: str,
     artifact_id: str,
@@ -214,26 +223,26 @@ def studio_review_step(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_set_mode(project_dir: str, execution_mode: str) -> dict[str, Any]:
     """Switch a project seamlessly between 'director' (interactive review) and 'autopilot' (end-to-end) mode."""
     return set_execution_mode(Path(project_dir).expanduser(), execution_mode)
 
 
-@mcp.tool()
+@_direct
 def studio_record_control(action: str = "status") -> dict[str, Any]:
     """Control macOS Recordly.app cleanly (action: status | open | toggle)."""
     return control_recordly(action)
 
 
-@mcp.tool()
+@_direct
 def studio_verify_copyright(project_dir: str) -> dict[str, Any]:
     """Gate 7: fail-closed scan of manifests, prompts, titles, dialogue and audio receipts for franchise IP
     (Batman, Marvel, Spider-Man, Disney, Star Wars, ...) and unlicensed music. Not legal clearance."""
     return verify_copyright(Path(project_dir).expanduser())
 
 
-@mcp.tool()
+@_direct
 def studio_watch_downloads(
     project_dir: str,
     downloads_dir: str | None = None,
@@ -247,7 +256,7 @@ def studio_watch_downloads(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_export_desktop(
     project_dir: str,
     master_rel: str | None = None,
@@ -268,7 +277,7 @@ def studio_export_desktop(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_render_short_reel(
     project_dir: str,
     avatar_rel: str,
@@ -293,7 +302,7 @@ def studio_render_short_reel(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_movie_init(
     project_dir: str,
     project_id: str | None = None,
@@ -308,19 +317,19 @@ def studio_movie_init(
     )
 
 
-@mcp.tool()
+@_direct
 def studio_movie_status(project_dir: str) -> dict[str, Any]:
     """Report Cast Vault refs, SHA-256-verified shots, missing music stems, and the next concrete action."""
     return movie_status(Path(project_dir).expanduser())
 
 
-@mcp.tool()
+@_direct
 def studio_movie_cast_check(project_dir: str) -> dict[str, Any]:
     """Gate 2 for movies: per-character drift contact strips and palette coherence across every shot."""
     return run_movie_cast_check(Path(project_dir).expanduser())
 
 
-@mcp.tool()
+@_direct
 def studio_movie_mix(
     project_dir: str,
     format: str | None = None,
@@ -333,9 +342,38 @@ def studio_movie_mix(
     return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel, duck_impacts=duck_impacts)
 
 
-register_mcp(mcp)  # v0.3+ registry tools: identical to their `agstudio ... --json` CLI commands
+def all_tool_names() -> frozenset[str]:
+    """Every MCP tool name (hand-written and registry), without building a server."""
+    return frozenset([fn.__name__ for fn in _DIRECT_TOOLS] + [spec.name for spec in load_all()])
 
 
-def run_mcp_server() -> None:
-    """Start the Antigravity Studio MCP server over stdio."""
-    mcp.run(transport="stdio")
+def build_server(keep: frozenset[str] | None = None, *, profile: str = tool_profiles.ALL) -> MCPServer:
+    """A server listing ``keep`` (None = every tool). A trimmed server also gets the catalog tools."""
+    instructions = INSTRUCTIONS
+    if keep is not None:
+        listed = len(keep & all_tool_names())
+        instructions += (
+            f" This server runs the '{profile}' tool profile: {listed} of {len(all_tool_names())} studio tools are "
+            "listed. To use any other tool, find it with studio_tools_find, read its arguments with "
+            "studio_tool_schema and run it with studio_tool_call; the same approvals and gates apply."
+        )
+    server = MCPServer("antigravity-studio", instructions=instructions)
+    for fn in _DIRECT_TOOLS:
+        if keep is None or fn.__name__ in keep:
+            server.add_tool(fn)
+    register_mcp(server, keep)  # v0.3+ registry tools: identical to their `agstudio ... --json` CLI commands
+    if keep is not None:
+        add_catalog_tools(server, full=lambda: mcp, listed=keep)
+    return server
+
+
+mcp = build_server()  # every tool: the default server and the one the catalog calls through
+
+
+def run_mcp_server(profile: str | None = None) -> None:
+    """Start the MCP server over stdio. ``profile`` (or AGSTUDIO_MCP_PROFILE) trims the tool list."""
+    raw = tool_profiles.selected_raw(profile)
+    keep = tool_profiles.resolve_for(raw, all_tool_names())  # UnknownProfile is raised before stdout is used
+    os.environ[tool_profiles.ENV_VAR] = tool_profiles.canonical(raw)  # studio_doctor reports what is running
+    server = mcp if keep is None else build_server(keep, profile=tool_profiles.canonical(raw))
+    server.run(transport="stdio")

@@ -1,0 +1,22 @@
+{
+  "name": "antigravity-studio",
+  "version": "0.3.3",
+  "description": "Verified AI film, movie and Shorts studio: Cast Lock keeps the same faces, clothes and places in every shot, Google Flow and API-key lanes make the shots, and 7 fail-closed gates plus a YouTube copyright gate check the result. Skills, agents and commands for making a film as a conversation.",
+  "author": {
+    "name": "Qualixar",
+    "url": "https://qualixar.com"
+  },
+  "homepage": "https://github.com/qualixar/antigravity-studio",
+  "repository": "https://github.com/qualixar/antigravity-studio",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "film",
+    "shorts",
+    "google-flow",
+    "gemini",
+    "mcp",
+    "cast-lock",
+    "ai-reliability-engineering"
+  ]
+}

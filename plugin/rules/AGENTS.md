@@ -1,7 +1,3 @@
----
-trigger: always_on
----
-
 # Antigravity Studio: conversation mode
 
 These rules apply whenever you use the `studio_*` tools (the Antigravity Studio MCP server) or work in a

@@ -1,0 +1,45 @@
+{
+  "name": "antigravity-studio",
+  "version": "0.3.3",
+  "description": "Verified AI film, movie and Shorts studio: Cast Lock keeps the same faces, clothes and places in every shot, Google Flow and API-key lanes make the shots, and 7 fail-closed gates plus a YouTube copyright gate check the result. Skills, agents and commands for making a film as a conversation.",
+  "author": {
+    "name": "Qualixar",
+    "url": "https://qualixar.com"
+  },
+  "homepage": "https://github.com/qualixar/antigravity-studio",
+  "repository": "https://github.com/qualixar/antigravity-studio",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "film",
+    "shorts",
+    "google-flow",
+    "gemini",
+    "mcp",
+    "cast-lock",
+    "ai-reliability-engineering"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Antigravity Studio",
+    "shortDescription": "Verified AI films, movies and Shorts from one conversation",
+    "longDescription": "Antigravity Studio turns one idea into a verified film, movie or Short. Your agent directs; the studio keeps state on disk, hashes every file, keeps characters consistent with Cast Lock, drives Google Flow and Gemini music in your own browser, and refuses to call anything done until the gates pass. Every step is presented to you for a decision.",
+    "developerName": "Qualixar",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/qualixar/antigravity-studio",
+    "privacyPolicyURL": "https://qualixar.com/privacy",
+    "termsOfServiceURL": "https://qualixar.com/terms",
+    "logo": "./assets/logo.svg",
+    "composerIcon": "./assets/logo.svg",
+    "defaultPrompt": [
+      "Make a 60-second film about a village wrestler, with the same faces in every shot.",
+      "Turn my talking-head clip into a 9:16 Short with captions.",
+      "Check my film for copyright problems before I upload it."
+    ]
+  }
+}

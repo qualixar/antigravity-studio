@@ -5,7 +5,7 @@
 <h1 align="center">Antigravity Studio</h1>
 
 <p align="center">
-  <b>The verified AI film, movie and Shorts studio for Google Antigravity, the Gemini app and Claude Code.</b><br>
+  <b>The verified AI film, movie and Shorts studio for Google Antigravity, the Gemini app, Claude Code and Codex.</b><br>
   One MCP server drives Google Flow, Flow Music, Genie, Stitch and NotebookLM, renders locally with FFmpeg and HyperFrames,
   and refuses to call anything "done" until 7 fail-closed reliability gates pass.
 </p>
@@ -200,11 +200,31 @@ Full walkthrough, upgrades and fixes: [Gemini app setup](https://github.com/qual
 The Local MCP connector and Task mode were tested on the Mac app in December 2026; Google's public docs currently
 cover Skills on Mac and remote connectors on the web, so labels can vary by app version.
 
-### Claude Code
+### Claude Code (plugin)
 
 ```bash
-uvx antigravity-studio install-plugin --target claude-code   # prints: claude mcp add --scope user antigravity-studio -- ...
+claude plugin marketplace add qualixar/antigravity-studio
+claude plugin install antigravity-studio@antigravity-studio
 ```
+
+The plugin brings the MCP server, six skills (`antigravity-studio`, `studio-film`, `studio-short`, `studio-brand`,
+`studio-cast-lock`, `studio-setup`), three agents (`studio-director`, `cast-guardian`, `reliability-gatekeeper`)
+and the `studio`, `studio-status`, `studio-doctor` and `studio-verify` commands (in Claude Code
+`/antigravity-studio:studio` and so on). It starts the server with
+`uvx`, so install uv first. If you connected the studio earlier with `claude mcp add`, run
+`claude mcp remove antigravity-studio` so the tools are not listed twice.
+
+### Codex (plugin)
+
+```bash
+codex plugin marketplace add qualixar/antigravity-studio
+codex plugin add antigravity-studio@antigravity-studio
+```
+
+Codex plugins carry skills and MCP servers, so the agents and commands arrive as skills; Codex lists them as
+`antigravity-studio:studio-film`, `antigravity-studio:studio-director`, `antigravity-studio:studio-verify` and so on. The Antigravity plugin
+(`agstudio install-plugin --target antigravity`) has the same skills and agents; its slash commands are skills too
+(`/studio`, `/studio-verify`).
 
 ### Any MCP client (Cursor, Windsurf, Claude Desktop, custom agents)
 
@@ -317,7 +337,9 @@ agstudio render-reel my-project --avatar avatar/take3.mp4 --top motion/explainer
 
 ## MCP tools
 
-Every tool is also an `agstudio` command, and every command takes `--json` for scripts and agents. The full, generated list of commands and options is in [docs/cli.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md). The table below covers the 23 core tools; the 67 production tools added in 0.3 and 0.3.2 (Cast Lock, lanes, Faceless mode, takes, cuts) are listed by area in [docs/mcp-tools.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md).
+Every tool is also an `agstudio` command, and every command takes `--json` for scripts and agents. The full, generated list of commands and options is in [docs/cli.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md). The table below covers the hand-written core tools; the production tools (Cast Lock, lanes, Faceless mode, takes, cuts) are listed by area in [docs/mcp-tools.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md). `agstudio mcp --list-profiles` prints the current count.
+
+**Tool profiles.** Every tool schema costs your host context before any work starts, so the server can list a slice instead: `agstudio mcp --profile core` lists 21 tools rather than 90, and three catalog tools (`studio_tools_find`, `studio_tool_schema`, `studio_tool_call`) still reach every other tool with the same argument checks, approvals and gates. Profiles are `all` (the default), `core`, `short`, `brand` and `film` (a film uses nearly every tool, so `film` lists them all); combine them with commas, or set `AGSTUDIO_MCP_PROFILE`. `agstudio install-plugin --profile core` writes the choice into the Antigravity, Gemini app or Claude Code setup. Profiles change only the MCP list, never the CLI, and they do not change how much you approve: that is Director mode (the default) and Flow's assisted mode. Details: [docs/mcp-tools.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md#tool-profiles).
 
 | Tool | CLI | Purpose |
 |---|---|---|
@@ -336,7 +358,7 @@ Every tool is also an `agstudio` command, and every command takes `--json` for s
 | `studio_export_desktop` | `export-desktop` | Verified launch package on the Desktop |
 | `studio_movie_init` / `studio_movie_status` | `movie init` / `movie status` | Multi-character movie projects |
 | `studio_movie_cast_check` / `studio_movie_mix` | `movie cast-check` / `movie mix` | Cast Vault drift gate; final movie mix |
-| — | `install-plugin` / `install-skills` | Antigravity plugin, Gemini app and Claude Code setup; companion skills |
+| — | `install-plugin` / `install-skills` | Antigravity plugin, Gemini app, Claude Code and Codex setup; companion skills |
 
 ## What it guarantees, and what it doesn't
 

@@ -8,6 +8,7 @@ go to STDERR so that stdout stays clean for ``--json`` and for MCP. Every step i
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -61,6 +62,8 @@ def detect_hosts() -> list[str]:
         found.append("claude-code")
     if sys.platform == "darwin" and Path("/Applications/Gemini.app").exists():
         found.append("gemini-app")
+    if Path(os.environ.get("CODEX_HOME") or home / ".codex").expanduser().is_dir():
+        found.append("codex")
     return found
 
 
@@ -196,7 +199,9 @@ def _plugin_detail(host: str, result: dict[str, Any]) -> str:
     if host == "antigravity":
         return f"Installed the Antigravity plugin at {first.get('plugin_dir')}. Restart Antigravity to load it."
     if host == "claude-code":
-        return f"Run this once in a terminal to connect Claude Code: {first.get('command')}"
+        return f"Run this once in a terminal to add the Claude Code plugin: {first.get('command')}"
+    if host == "codex":
+        return f"Run this once in a terminal to add the Codex plugin: {first.get('command')}"
     return ("Gemini for Mac needs one manual step: add the Local MCP connector and switch to Task mode. "
             "Run `agstudio install-plugin --target gemini-app` for the exact values.")
 

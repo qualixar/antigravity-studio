@@ -40,7 +40,7 @@ Options in square brackets are optional. A name with no brackets is required. Th
 program's own argument parser and tool registry, so it matches the code.
 
 ```text
-agstudio mcp
+agstudio mcp [--profile] [--list-profiles]
 agstudio doctor
 agstudio init <project_dir> [--project-id] [--mode] [--force]
 agstudio mode <project_dir> <execution_mode>
@@ -58,7 +58,7 @@ agstudio master <project_dir> [--output] [--allow-no-score]
 agstudio verify <project_dir> [--master]
 agstudio record <action>
 agstudio verify-copyright <project_dir>
-agstudio install-plugin [--target] [--launcher] [--plugins-dir] [--dry-run]
+agstudio install-plugin [--target] [--launcher] [--plugins-dir] [--dry-run] [--profile]
 agstudio install-skills <skills> [--target] [--dest-dir]
 agstudio watch-downloads <project_dir> [--downloads-dir] [--since-hours] [--dry-run]
 agstudio export-desktop <project_dir> [--master] [--thumbnail] [--dest-root] [--overwrite] [--allow-unverified]

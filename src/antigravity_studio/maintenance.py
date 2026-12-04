@@ -207,7 +207,9 @@ def _manual_steps(plugins_root: Path) -> list[str]:
     for folder in (plugins_root / PLUGIN_NAME, _plugin_backups_root(plugins_root)):
         if folder.exists():
             steps.append(f"Delete this folder yourself when you are ready (the studio never touches it): {folder}")
-    steps.append(f"Claude Code: run  claude mcp remove {PACKAGE}")
+    steps.append(f"Claude Code: run  claude plugin uninstall {PACKAGE}@{PACKAGE}  (or, if you connected it with "
+                 f"`claude mcp add`:  claude mcp remove {PACKAGE})")
+    steps.append(f"Codex: run  codex plugin remove {PACKAGE}@{PACKAGE}  (or  codex mcp remove {PACKAGE})")
     steps.append("Gemini for Mac: remove the Antigravity Studio connector under Customise -> Connectors.")
     return steps
 

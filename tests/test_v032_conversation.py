@@ -139,7 +139,8 @@ def test_antigravity_plugin_ships_an_always_on_rule(tmp_path: Path) -> None:
     out = install_antigravity({"command": "agstudio", "args": ["mcp"], "mode": "test"}, plugins_dir=str(tmp_path))
     rule = tmp_path / "antigravity-studio" / "rules" / "AGENTS.md"
     assert out.get("ok", True) and rule.is_file()
-    assert rule.read_text(encoding="utf-8").startswith("---\ntrigger: always_on\n---")
+    text = rule.read_text(encoding="utf-8")  # rules/AGENTS.md is always on and takes no trigger header
+    assert not text.startswith("---") and "studio_present" in text
 
 
 def test_stage_next_carries_the_open_question_and_the_rule(tmp_path: Path) -> None:

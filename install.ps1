@@ -14,8 +14,8 @@ param(
     [string[]]$SetupArgs
 )
 
-# Pinned versions. Override from the environment, e.g. $env:AGSTUDIO_VERSION = "0.3.2"
-$AgstudioVersion = if ($env:AGSTUDIO_VERSION) { $env:AGSTUDIO_VERSION } else { "0.3.2" }
+# Pinned versions. Override from the environment, e.g. $env:AGSTUDIO_VERSION = "0.3.3"
+$AgstudioVersion = if ($env:AGSTUDIO_VERSION) { $env:AGSTUDIO_VERSION } else { "0.3.3" }
 $UvVersion = if ($env:UV_VERSION) { $env:UV_VERSION } else { "0.13.12" }
 # Right after a release PyPI can take a minute to show the new version everywhere: retry a few times.
 $InstallTries = if ($env:AGSTUDIO_INSTALL_TRIES) { $env:AGSTUDIO_INSTALL_TRIES } else { "5" }
@@ -61,7 +61,7 @@ function Find-Uv {
 try {
     # Reject odd version strings before they reach a URL or a command line.
     if ($AgstudioVersion -notmatch '^[0-9A-Za-z.+!-]+$' -or $UvVersion -notmatch '^[0-9A-Za-z.+!-]+$') {
-        Stop-Install "AGSTUDIO_VERSION or UV_VERSION has unexpected characters." "remove them, or set plain versions such as 0.3.2."
+        Stop-Install "AGSTUDIO_VERSION or UV_VERSION has unexpected characters." "remove them, or set plain versions such as 0.3.3."
     }
     # Windows PowerShell 5.1 may not offer TLS 1.2 by default; downloads need it.
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }

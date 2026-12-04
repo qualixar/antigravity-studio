@@ -67,7 +67,8 @@ Ask which app they use, then run the matching command and read the printed instr
 |---|---|
 | Google Antigravity | `agstudio install-plugin --target antigravity` (then restart Antigravity) |
 | Gemini app (Mac only; on Windows use Antigravity) | `agstudio install-plugin --target gemini-app` (prints Name, Description, Command and the Skill to paste) |
-| Claude Code | `agstudio install-plugin --target claude-code` (prints one `claude mcp add` command) |
+| Claude Code | `claude plugin marketplace add qualixar/antigravity-studio` then `claude plugin install antigravity-studio@antigravity-studio` (MCP server, skills, agents, commands) |
+| Codex | `codex plugin marketplace add qualixar/antigravity-studio` then `codex plugin add antigravity-studio@antigravity-studio` |
 | All of them | `agstudio install-plugin --target all` |
 
 For the Gemini app, read all printed steps back in order and make sure the user does the last two: switch the

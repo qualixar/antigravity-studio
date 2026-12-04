@@ -15,7 +15,7 @@ from antigravity_studio.cli import build_parser
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "cli.md"
-START = "```text\nagstudio mcp\n"
+START = "```text\nagstudio mcp"  # the block starts with the mcp command, whatever its flags
 END_MARK = "## Regenerating this page"
 
 # Hand-written commands that are also MCP tools (the registry covers the rest).

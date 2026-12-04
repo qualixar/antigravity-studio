@@ -18,12 +18,12 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import __version__
+from antigravity_studio import __version__, tool_profiles
 from antigravity_studio.hashing import utc_now_iso
 from antigravity_studio.toolpaths import which
 
 PLUGIN_NAME = "antigravity-studio"
-TARGETS = ("antigravity", "gemini-app", "claude-code", "all")
+TARGETS = ("antigravity", "gemini-app", "claude-code", "codex", "all")
 LAUNCHERS = ("auto", "installed", "uvx", "npx")
 GEMINI_APP_DESCRIPTION = (
     "Verified AI video, movie and Shorts studio (Google Flow, Flow Music, Genie, Stitch, HyperFrames, "
@@ -79,6 +79,13 @@ def resolve_launcher(mode: str = "auto") -> dict[str, Any]:
     return {"command": sys.executable, "args": ["-m", "antigravity_studio", "mcp"], "kind": "python"}
 
 
+def with_profile(launcher: dict[str, Any], profile: str) -> dict[str, Any]:
+    """The launcher with ``--profile`` after ``mcp`` (unchanged for ``all``, so old configs stay identical)."""
+    if profile == tool_profiles.ALL:
+        return launcher
+    return {**launcher, "args": [*launcher["args"], "--profile", profile]}
+
+
 def _command_line(launcher: dict[str, Any], *, windows: bool | None = None) -> str:
     """One pasteable command line, quoted for the shell of this OS (cmd.exe rules on Windows, POSIX elsewhere)."""
     parts = [launcher["command"], *launcher["args"]]
@@ -130,7 +137,8 @@ def install_antigravity(launcher: dict[str, Any], *, plugins_dir: str | None = N
     staging = backups_root / f".{PLUGIN_NAME}.staging-{os.getpid()}"
     shutil.rmtree(staging, ignore_errors=True)
     shutil.copytree(kit, staging, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
-    mcp_cfg = {"mcpServers": {"studio": {"command": launcher["command"], "args": launcher["args"]}}}
+    mcp_cfg = {"mcpServers": {"studio": {"command": launcher["command"], "args": launcher["args"],
+                                         "timeoutSeconds": ANTIGRAVITY_TIMEOUT_SEC}}}
     (staging / "mcp_config.json").write_text(json.dumps(mcp_cfg, indent=2) + "\n", encoding="utf-8")
     carried: list[str] = []
     if (dest / "skills").is_dir():  # keep companion skills (install-skills) across plugin upgrades
@@ -196,11 +204,49 @@ def gemini_app_setup(launcher: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def claude_code_setup(launcher: dict[str, Any]) -> dict[str, Any]:
-    """Return the one-line `claude mcp add` command (printed, never executed for you)."""
-    command = f"claude mcp add --scope user {PLUGIN_NAME} -- {_command_line(launcher)}"
-    return {"target": "claude-code", "ok": True, "command": command,
-            "instructions": [f"Run in a terminal: {command}", "Then in Claude Code: /mcp to confirm it is connected."]}
+# Antigravity stops a tool call after 180 s by default (antigravity.google/docs/mcp, timeoutSeconds); take checks,
+# final cuts and batch collects can run longer. scripts/build_plugins.py writes the same value into the kit.
+ANTIGRAVITY_TIMEOUT_SEC = 900
+MARKETPLACE_REPO = "qualixar/antigravity-studio"
+MARKETPLACE_NAME = "antigravity-studio"
+
+
+def _profile_note(profile: str) -> list[str]:
+    if profile == tool_profiles.ALL:
+        return []
+    return [(f"To list fewer tools with the plugin, set {tool_profiles.ENV_VAR}={profile} in your shell profile "
+             "and restart the app (the plugin's server reads it).")]
+
+
+def claude_code_setup(launcher: dict[str, Any], profile: str = tool_profiles.ALL) -> dict[str, Any]:
+    """The plugin commands for Claude Code (printed, never executed for you), plus an MCP-only fallback."""
+    command = (f"claude plugin marketplace add {MARKETPLACE_REPO}; "  # `;` works in PowerShell 5.1 and POSIX shells
+               f"claude plugin install {PLUGIN_NAME}@{MARKETPLACE_NAME}")
+    mcp_command = f"claude mcp add --scope user {PLUGIN_NAME} -- {_command_line(launcher)}"
+    return {"target": "claude-code", "ok": True, "command": command, "mcp_command": mcp_command,
+            "instructions": [
+                f"Run in a terminal: {command}",
+                ("It adds the studio's MCP server, skills, agents and commands (/antigravity-studio:studio and the "
+                 "rest). Restart Claude Code, then run /mcp to confirm it is connected."),
+                f"If you connected it earlier with `claude mcp add`, remove that first: claude mcp remove {PLUGIN_NAME}",
+                f"MCP server only, without the plugin: {mcp_command}",
+                *_profile_note(profile),
+            ]}
+
+
+def codex_setup(launcher: dict[str, Any], profile: str = tool_profiles.ALL) -> dict[str, Any]:
+    """The plugin commands for Codex (printed, never executed for you), plus an MCP-only fallback."""
+    command = (f"codex plugin marketplace add {MARKETPLACE_REPO}; "
+               f"codex plugin add {PLUGIN_NAME}@{MARKETPLACE_NAME}")
+    mcp_command = f"codex mcp add {PLUGIN_NAME} -- {_command_line(launcher)}"
+    return {"target": "codex", "ok": True, "command": command, "mcp_command": mcp_command,
+            "instructions": [
+                f"Run in a terminal: {command}",
+                ("It adds the studio's MCP server and skills (Codex lists them as antigravity-studio:studio-film, "
+                 "antigravity-studio:studio-verify and so on). Start a new Codex session to load them."),
+                f"MCP server only, without the plugin: {mcp_command}",
+                *_profile_note(profile),
+            ]}
 
 
 def install_plugin(
@@ -209,19 +255,26 @@ def install_plugin(
     launcher: str = "auto",
     plugins_dir: str | None = None,
     dry_run: bool = False,
+    profile: str = tool_profiles.ALL,
 ) -> dict[str, Any]:
-    """Install/print setup for one target or all of them."""
+    """Install/print setup for one target or all of them. ``profile`` is baked into the launcher (default all)."""
     if target not in TARGETS:
         return {"ok": False, "error": f"target must be one of {TARGETS}"}
     try:
-        resolved = resolve_launcher(launcher)
+        chosen = tool_profiles.canonical(profile)
+    except tool_profiles.UnknownProfile as exc:
+        return {"ok": False, "error": str(exc), "code": "unknown_profile"}
+    try:
+        resolved = with_profile(resolve_launcher(launcher), chosen)
         results: list[dict[str, Any]] = []
         if target in ("antigravity", "all"):
             results.append(install_antigravity(resolved, plugins_dir=plugins_dir, dry_run=dry_run))
         if target in ("gemini-app", "all"):
             results.append(gemini_app_setup(resolved))
         if target in ("claude-code", "all"):
-            results.append(claude_code_setup(resolved))
+            results.append(claude_code_setup(resolved, chosen))
+        if target in ("codex", "all"):
+            results.append(codex_setup(resolved, chosen))
     except (OSError, ValueError) as exc:
         return {"ok": False, "error": str(exc)}
     instructions = [line for res in results for line in res.get("instructions", [])]
@@ -229,6 +282,7 @@ def install_plugin(
         "ok": all(r.get("ok") for r in results),
         "version": __version__,
         "launcher": resolved,
+        "mcp_profile": chosen,
         "results": results,
         "instructions": instructions,
     }

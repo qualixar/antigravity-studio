@@ -3,6 +3,61 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.3.3] - 2026-12-04
+
+### Added
+- **Plugins for Claude Code and Codex, and a complete Antigravity plugin.** One source (`plugin-src/`) generates
+  all three with `scripts/build_plugins.py`; a test fails if any generated file drifts from it.
+  - Six skills: `antigravity-studio` (the main one: conversation mode, approval modes, pipelines, reading results,
+    the gates), `studio-film`, `studio-short`, `studio-brand`, `studio-cast-lock` and `studio-setup` (install,
+    connect and repair for non-technical people).
+  - Three agents: `studio-director`, `cast-guardian` (reads face scores and `UNSCORABLE` correctly) and
+    `reliability-gatekeeper` (all seven gates).
+  - Four commands: `studio`, `studio-status`, `studio-doctor`, `studio-verify`.
+  - Claude Code: `claude plugin marketplace add qualixar/antigravity-studio`, then
+    `claude plugin install antigravity-studio@antigravity-studio`. Passes `claude plugin validate`; installed and
+    connected in a clean Claude Code config. About 1,000 tokens always on.
+  - Codex: `codex plugin marketplace add qualixar/antigravity-studio`, then
+    `codex plugin add antigravity-studio@antigravity-studio`. Codex plugins carry skills and MCP servers, so the
+    agents and commands arrive as skills (13 in all, listed as `antigravity-studio:studio-film` and so on). The
+    server gets 120 s to start and 900 s per tool call (Codex defaults are 10 s and 60 s). Installed in a clean Codex
+    home: all 13 skills loaded and the MCP server registered.
+  - Antigravity: the plugin now follows the documented layout (parts found by folder, slash commands are skills),
+    so it gains the five new skills, the two new agents and the four commands as `/studio`, `/studio-verify` and so on.
+    `studio-director` can be chosen as the main agent; tool calls may run 15 minutes (`timeoutSeconds: 900`; the
+    default is 3). Passes `agy plugin validate --strict` with no findings.
+  - `agstudio install-plugin --target codex` and the Claude Code target print the plugin commands, with an
+    MCP-only command as a fallback; `agstudio setup` detects Codex; `agstudio uninstall` names the plugin removal
+    commands.
+- **MCP tool profiles.** `agstudio mcp --profile <names>` (or `AGSTUDIO_MCP_PROFILE`) lists a slice of the tools
+  instead of all 90, so a host spends less context on schemas. Profiles: `all` (default, unchanged), `core` (21
+  listed), `brand` (32), `short` (48) and `film` (every tool: a film and its Shorts use nearly all of them).
+  Combine them with commas; `core` is always included and `--profile` wins over the environment variable. An
+  unknown name stops the server with a plain message on stderr that lists the valid names.
+- **Tool catalog.** Every trimmed profile adds `studio_tools_find`, `studio_tool_schema` and `studio_tool_call`, so
+  any unlisted tool is still reachable over MCP. Calls go through the full server: same argument checks, same
+  approvals, gates and receipts.
+- **`agstudio mcp --list-profiles [--json]`** and a `mcp_profiles` block in `agstudio doctor` show each profile's
+  tool count; doctor warns about an invalid `AGSTUDIO_MCP_PROFILE`.
+- **`agstudio install-plugin --profile <names>`** writes the profile into the Antigravity plugin's
+  `mcp_config.json` and into the printed Gemini app and Claude Code commands. The default (`all`) leaves them as
+  before.
+
+### Changed
+- CI runs the tests in parallel (`pytest -n auto`, pytest-xdist added to the dev extras), no longer installs a
+  system FFmpeg on macOS and Windows (the package bundles one, as on Linux), and checks that the plugins match their
+  source. The job limit is back to 15 minutes.
+- The `.antigravity/` workspace agents are regenerated from the same source; the old gatekeeper listed six gates.
+- `mcp_server.build_server()` builds a server from a chosen set of tools, and `register_mcp` takes the same filter.
+  With no profile the tool list is identical to 0.3.2, schema for schema. The CLI is unchanged.
+- The README and `docs/mcp-tools.md` no longer repeat the tool count in several places; `--list-profiles` prints it.
+
+### Fixed
+- README (published to main before this release): the Episode 2 paragraph quoted face scores of 0.29 and 0.71 that
+  were not drift scores, and "What it guarantees" said the studio does not recognise faces. Both now match the
+  code and the film's own gate reports (Gate 2 checks palette and builds strips; Cast Lock compares faces with
+  YuNet and SFace and reports `UNSCORABLE` rather than guessing).
+
 ## [0.3.2] - 2026-12-04
 
 Everything here was found while making a real 18-shot film with 0.3.1.
