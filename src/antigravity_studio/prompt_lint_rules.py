@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from typing import Any
 
 from antigravity_studio.originality import scan_text_for_franchise_ip
 
@@ -106,11 +107,18 @@ def ip_name_anywhere(text: str) -> list[str]:
     ]
 
 
-def _has_spoken_line(body: str) -> bool:
+def quoted_lines(text: str) -> list[str]:
+    """The spoken quoted lines in ``text``'s body (before ``Avoid:``); logo text, signs and labels are not speech."""
+    body = prompt_body(text)
+    lines: list[str] = []
     for match in _QUOTE_RE.finditer(body):
         if _NOT_SPEECH_BEFORE.search(body[max(0, match.start() - 30): match.start()]) is None:
-            return True
-    return False
+            lines.append((match.group(1) or match.group(2)).strip())
+    return lines
+
+
+def _has_spoken_line(body: str) -> bool:
+    return bool(quoted_lines(body))
 
 
 MSG_SPEECH_MISSING = (
@@ -140,3 +148,101 @@ def speech_mode_issues(text: str, speech_mode: str | None) -> tuple[list[str], l
     if _NO_SPEECH_RE.search(text) is None:
         return [], [MSG_SPEECH_UNSTATED]
     return [], []
+
+
+# --------------------------------------------------------------------------- avatar word budget (0.3.2b)
+
+WORDS_PER_SECOND = 1.75
+MAX_SPOKEN_WORDS = 26
+DEFAULT_CLIP_SEC = 8.0
+_LINE_FIELDS = ("dialogue", "line")
+_PROMPT_FIELDS = ("video_prompt", "prompt", "shot_prompt")
+MSG_WORD_BUDGET = (
+    "{n} spoken words in a {d}-second clip; Flow's voice rushes or stutters above {b}. "
+    "Cut to {b} words or make the shot longer (15 s fits 26)."
+)
+
+
+def _is_word_char(char: str) -> bool:
+    return char.isalnum() or "ऀ" <= char <= "ॿ"  # Devanagari matras are not alphanumeric
+
+
+def normalise_word(word: str) -> str:
+    """Lower-case letters and digits only (Devanagari kept): the form used to compare spoken words."""
+    return "".join(c for c in word.lower() if _is_word_char(c))
+
+
+def spoken_tokens(text: str) -> list[str]:
+    """The normalised words in ``text``, in order."""
+    return [t for t in (normalise_word(w) for w in text.split()) if t]
+
+
+def count_words(text: str) -> int:
+    return len(spoken_tokens(text))
+
+
+def _clip_seconds(duration_sec: Any) -> float:
+    try:
+        value = float(duration_sec)
+    except (TypeError, ValueError):
+        return DEFAULT_CLIP_SEC
+    return value if value > 0 else DEFAULT_CLIP_SEC
+
+
+def word_budget(duration_sec: Any) -> int:
+    """Most words Flow's native voice says cleanly: 14 in 8 s, 26 in 15 s, round(1.75 per second) capped at 26."""
+    return min(MAX_SPOKEN_WORDS, round(_clip_seconds(duration_sec) * WORDS_PER_SECOND))
+
+
+def is_avatar_shot(shot: dict[str, Any]) -> bool:
+    """A talking shot: ``speech_mode`` is dialogue, it uses Flow library assets, or it is marked ``avatar: true``."""
+    if not isinstance(shot, dict):
+        return False
+    return shot.get("speech_mode") == "dialogue" or bool(shot.get("flow_assets")) or shot.get("avatar") is True
+
+
+def _field_lines(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, list):
+        found: list[str] = []
+        for item in value:
+            if isinstance(item, dict):
+                found += _field_lines(item.get("text", item.get("line")))
+            else:
+                found += _field_lines(item)
+        return found
+    return []
+
+
+def explicit_lines(shot: dict[str, Any]) -> list[str]:
+    """Lines the manifest keeps outside the prompt: ``dialogue``, ``line``, else ``dialogue_lines[].text``."""
+    for key in (*_LINE_FIELDS, "dialogue_lines"):
+        found = _field_lines(shot.get(key))
+        if found:
+            return found
+    return []
+
+
+def scripted_lines(shot: dict[str, Any]) -> list[str]:
+    """What the shot says aloud: the quoted lines of its prompt, else its dialogue fields."""
+    for key in _PROMPT_FIELDS:
+        value = shot.get(key)
+        if isinstance(value, str) and value.strip():
+            quoted = quoted_lines(value)
+            if quoted:
+                return quoted
+            break
+    return explicit_lines(shot)
+
+
+def spoken_word_budget(
+    text: str, duration_sec: Any, dialogue_lines: Sequence[str] = (),
+) -> list[str]:
+    """Rule e: an avatar clip with more spoken words than Flow's voice can say cleanly in its length."""
+    lines = quoted_lines(text) or [str(x) for x in dialogue_lines]
+    spoken = sum(count_words(line) for line in lines)
+    budget = word_budget(duration_sec)
+    if spoken <= budget:
+        return []
+    return [MSG_WORD_BUDGET.format(n=spoken, d=f"{_clip_seconds(duration_sec):g}", b=budget)]

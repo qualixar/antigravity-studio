@@ -962,6 +962,9 @@
               "none",
               "dialogue"
             ]
+          },
+          "avatar": {
+            "type": "boolean"
           }
         }
       }

@@ -44,11 +44,17 @@ def _overall(gates: dict[str, Any]) -> str:
     verdicts = [str(g.get("verdict", g.get("status"))) for g in gates.values() if isinstance(g, dict)]
     if any(v in _FAIL_VERDICTS for v in verdicts):
         return "FAIL"
-    if "UNSCORABLE" in verdicts:
+    if "UNSCORABLE" in verdicts or "NEEDS_HUMAN" in verdicts:
         return "NEEDS_HUMAN"
     if any(v in ("LOOK", "WARN") for v in verdicts):
         return "WARN"
     return "PASS"
+
+
+def with_gate(result: dict[str, Any], name: str, gate: dict[str, Any]) -> dict[str, Any]:
+    """A copy of a take result with one more gate added and the overall verdict worked out again."""
+    gates = {**result["gates"], name: gate}
+    return {**result, "gates": gates, "verdict": _overall(gates)}
 
 
 def _grid_refs(start: Image.Image, cast_ref: Path | None) -> dict[str, Image.Image]:

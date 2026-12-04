@@ -212,6 +212,9 @@ def _record(
     prev_last = _seam_source(root, shot)
     cast_ref = _first_cast_ref(root, shot_id)
     result = take_gates.evaluate_take(root, manifest, shot, take_id, video, start, end, prev_last, cast_ref)
+    avatar = take_speech.audit_avatar_speech(root, shot, rel)
+    if avatar is not None:  # a stutter, a cut-off line or a missing recogniser changes the take's verdict
+        result = take_gates.with_gate(result, "avatar_speech", avatar)
     speech = take_speech.audit_take(root, shot, rel)
     take = {"id": take_id, "path": rel, "sha256": sha256_file(video), "lane": lane, "model": model,
             "created_at": utc_now_iso(), "interaction_id": (made or {}).get("interaction_id"),

@@ -98,12 +98,16 @@ def lint_prompt(
     allowed_elements: tuple[str, ...] | list[str] = (),
     speech_mode: str | None = None,
     check_speech: bool = False,
+    avatar: bool = False,
+    duration_sec: float | None = None,
+    dialogue_lines: tuple[str, ...] | list[str] = (),
 ) -> LintResult:
     """Lint one prompt. ref_counts is {"characters": {name: n}, "objects": int, "styles": int}.
 
     ``characters`` (the shot's cast ids) turns on the unreferenced-figure rule, ``allowed_elements`` is the
     style bible's list of words the particle rule lets through, and ``check_speech`` turns on the
-    speech_mode rule (video prompts only: a keyframe is a still).
+    speech_mode rule (video prompts only: a keyframe is a still). ``avatar`` turns on the spoken word budget for
+    a clip of ``duration_sec`` seconds; ``dialogue_lines`` are the shot's lines when the prompt quotes none.
     """
     errors: list[str] = []
     warnings: list[str] = []
@@ -124,6 +128,8 @@ def lint_prompt(
         speech_errors, speech_warnings = rules.speech_mode_issues(text, speech_mode)
         errors += speech_errors
         warnings += speech_warnings
+    if avatar:
+        errors += rules.spoken_word_budget(text, duration_sec, dialogue_lines)
     if ref_counts is not None:
         if model_id is None:
             warnings.append("ref_counts given without model_id; reference caps not checked")
@@ -189,6 +195,9 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
             allowed_elements=allowed,
             speech_mode=shot.get("speech_mode"),
             check_speech=True,
+            avatar=rules.is_avatar_shot(shot),
+            duration_sec=shot.get("duration_sec"),
+            dialogue_lines=rules.explicit_lines(shot),
         )
         warnings += [f"{sid}: {w}" for w in res.warnings]
         if not res.ok:
