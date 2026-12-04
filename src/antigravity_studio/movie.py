@@ -128,7 +128,11 @@ def write_movie_project(
         (project_dir / sub).mkdir(parents=True, exist_ok=True)
     write_json_atomic(manifest_path, manifest)
     (project_dir / "PROMPTS.md").write_text(render_prompts_markdown(manifest), encoding="utf-8")
+    from antigravity_studio.project_guide import write_guide
+
+    guide = write_guide(project_dir)
     return {
+        "agent_guide": guide,
         "ok": True,
         "project_dir": str(project_dir.resolve()),
         "manifest_path": str(manifest_path.resolve()),

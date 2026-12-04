@@ -33,6 +33,7 @@ from antigravity_studio.state import (
     set_execution_mode,
     summarize_status,
 )
+from antigravity_studio.conversation import CONVERSATION_RULE
 from antigravity_studio.tool_registry import register_mcp
 
 mcp = MCPServer(
@@ -43,7 +44,8 @@ mcp = MCPServer(
         "Brand films: studio_init then loop studio_next_step (Director Mode pauses for approval). "
         "Movies: studio_movie_init, studio_movie_status, studio_movie_cast_check, studio_movie_mix. "
         "Shorts: studio_render_short_reel. Intake: studio_watch_downloads. Always run "
-        "studio_verify_copyright before studio_export_desktop. Never report success on a failed gate."
+        "studio_verify_copyright before studio_export_desktop. Never report success on a failed gate. "
+        + CONVERSATION_RULE
     ),
 )
 

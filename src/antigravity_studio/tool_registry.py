@@ -50,6 +50,8 @@ TOOL_MODULES: tuple[str, ...] = (
     "antigravity_studio.progress",
     "antigravity_studio.nightly",
     "antigravity_studio.demo",
+    "antigravity_studio.conversation",
+    "antigravity_studio.project_guide",
 )
 _SCALARS = (str, int, float, bool)
 
