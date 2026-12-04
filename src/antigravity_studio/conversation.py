@@ -127,6 +127,14 @@ def _read_log(root: Path) -> list[dict[str, Any]]:
     return entries
 
 
+def conversation_state(root: Path) -> dict[str, Any]:
+    """The open question (if any) and the rule, attached to stage next so every agent sees both each step."""
+    entries = _read_log(root) if root.is_dir() else []
+    waiting = bool(entries) and entries[-1]["role"] == "studio" and bool(entries[-1].get("question"))
+    return {"waiting_for_person": waiting, "open_question": entries[-1].get("question") if waiting else None,
+            "rule": CONVERSATION_RULE}
+
+
 @studio_tool("studio_present", cli=("present",))
 def studio_present(
     project_dir: str, stage: str, text: str, files: list[str] | None = None, question: str | None = None,
@@ -174,8 +182,4 @@ def studio_conversation(project_dir: str, last: int = 20) -> dict[str, Any]:
     """Read back the project conversation: what was shown, what the person decided, and any open question."""
     root = project_path(project_dir)
     entries = _read_log(root)
-    waiting = bool(entries) and entries[-1]["role"] == "studio" and bool(entries[-1].get("question"))
-    return {"ok": True, "entries": entries[-max(1, last):], "total": len(entries),
-            "waiting_for_person": waiting,
-            "open_question": entries[-1].get("question") if waiting else None,
-            "rule": CONVERSATION_RULE}
+    return {"ok": True, "entries": entries[-max(1, last):], "total": len(entries), **conversation_state(root)}

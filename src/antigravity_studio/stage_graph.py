@@ -309,7 +309,9 @@ def touch(project_dir: Path, node: str) -> None:
 @studio_tool("studio_stage_next", ("stage", "next"))
 def studio_stage_next(*, project_dir: str) -> dict[str, Any]:
     """Say, in plain language, what the agent should do next and which stages wait for a human."""
-    return next_actions(Path(project_dir))
+    from antigravity_studio.conversation import conversation_state
+
+    return {**next_actions(Path(project_dir)), "conversation": conversation_state(Path(project_dir))}
 
 
 def _plain(exc: ValueError) -> StudioError:

@@ -140,3 +140,16 @@ def test_antigravity_plugin_ships_an_always_on_rule(tmp_path: Path) -> None:
     rule = tmp_path / "antigravity-studio" / "rules" / "AGENTS.md"
     assert out.get("ok", True) and rule.is_file()
     assert rule.read_text(encoding="utf-8").startswith("---\ntrigger: always_on\n---")
+
+
+def test_stage_next_carries_the_open_question_and_the_rule(tmp_path: Path) -> None:
+    from antigravity_studio.movie import write_movie_project
+    from antigravity_studio.stage_graph import studio_stage_next
+
+    root = tmp_path / "f"
+    write_movie_project(root, template="blank", fmt="short")
+    conversation.studio_present(project_dir=str(root), stage="brief", text="Brief draft.", question="Who is it for?")
+    out = studio_stage_next(project_dir=str(root))
+    assert out["conversation"]["waiting_for_person"] is True
+    assert out["conversation"]["open_question"] == "Who is it for?"
+    assert "studio_present" in out["conversation"]["rule"]
