@@ -92,9 +92,12 @@ if cmd[0] == "snapshot":
         refs["e%d" % (9000 + k)] = {"role": "button", "name": "Reuse prompt"}
     out({"origin": url, "refs": refs, "snapshot": "\n".join('- %s "%s" [ref=%s]' % (v["role"], v["name"], r) for r, v in refs.items())})
 if cmd[0] == "click" and not cmd[1].startswith("@e"):  # a CSS selector: the tagged card's Download button
+    state.setdefault("clicked", []).append(cmd[1])
     if "data-agstudio-download" in cmd[1]:
         dl = os.environ["FAKE_AB_DL_DIR"]; os.makedirs(dl, exist_ok=True)
-        shutil.copy(os.path.join(D, "clip.mp4"), os.path.join(dl, "flow_card_%d.mp4" % len(os.listdir(dl))))
+        state["downloads"] = k = state.get("downloads", 0) + 1  # clip_<k>.mp4 when a test made one: distinct bytes per clip
+        src = os.path.join(D, "clip_%d.mp4" % k)
+        shutil.copy(src if os.path.exists(src) else os.path.join(D, "clip.mp4"), os.path.join(dl, "flow_card_%d.mp4" % k))
     out()
 if cmd[0] == "click":
     n = int(cmd[1][2:])
@@ -102,6 +105,7 @@ if cmd[0] == "click":
     if n < len(p.els) and name_of(p.els[n]) == "New project": state["url"] = state["url"].rstrip("/") + "/project/1"
     # Like real Chrome: a download control saves into the browser's download folder (the menu button alone does not).
     nm = name_of(p.els[n]) if n < len(p.els) else ""
+    state.setdefault("clicked", []).append(nm)
     if nm in ("720p Original", "360p", "Download"):
         dl = os.environ["FAKE_AB_DL_DIR"]; os.makedirs(dl, exist_ok=True)
         target = os.path.join(dl, "flow_clip_%d.mp4" % len(os.listdir(dl)))
@@ -117,14 +121,22 @@ if cmd[0] == "upload":
     state.setdefault("uploaded", []).extend(os.path.basename(f) for f in cmd[2:]); out()
 if cmd[0] == "screenshot":
     open(cmd[1], "wb").write(b"png"); out()
-if cmd[0] == "eval" and "data-agstudio-download" in cmd[1]: out({"result": int(os.environ.get("FAKE_AB_CARDS", "1"))})
+if cmd[0] == "eval" and os.path.exists(os.path.join(D, "evals.json")):  # scripted replies, one per call
+    for rule in json.load(open(os.path.join(D, "evals.json"))):
+        if rule["contains"] in cmd[1]:
+            pos = state.setdefault("evalpos", {}).get(rule["contains"], 0)
+            state["evalpos"][rule["contains"]] = pos + 1
+            out({"result": rule["replies"][min(pos, len(rule["replies"]) - 1)]})
+if cmd[0] == "eval" and "data-agstudio-download" in cmd[1]:
+    out({"result": "found" if int(os.environ.get("FAKE_AB_CARDS", "1")) >= 1 else "missing:end"})
 if cmd[0] == "eval": out({"result": True})
 if cmd[0] == "wait" and os.environ.get("FAKE_AB_WAIT_FAIL"): out(ok=False, error="element not found after wait")
 out()
 '''
 
 _CONTROLS = """<button aria-label="Settings trigger">Video</button>
-<div role="radio" aria-label="videocam Video"></div><div role="radio" aria-label="chrome_extension Ingredients"></div>
+<div role="radio" aria-label="videocam Video"></div><div role="radio" aria-label="chrome_extension Ingredients"></div><div role="radio" aria-label="crop_free Frames"></div>
+<button aria-label="Start">s</button><button aria-label="End">e</button>
 <div role="radio" aria-label="crop_16_9 16:9"></div><div role="radio" aria-label="crop_9_16 9:16"></div>
 <button aria-label="Select model family">Omni 1.2 Flash</button>
 <div role="menuitem" aria-label="Omni 1.2 Flash"></div><div role="menuitem" aria-label="Veo 3.1 - Lite"></div>
