@@ -249,16 +249,20 @@ def shot_refs(project_dir: Path, shot_id: str) -> dict[str, Any]:
     state = load_state(project_dir)
     excluded: list[dict[str, Any]] = []
     chars: dict[str, list[str]] = {}
+    views: dict[str, dict[str, str]] = {}
     for cid in shot["characters"]:
         member = _by_id(vault["characters"], cid)
         if member is None or not member.get("approved"):
             excluded.append({"owner": cid, "path": None, "reason": "unknown character" if member is None else "not approved"})
             continue
+        names = [*CHARACTER_VIEWS, "outfit"]
         rels: list[str | None] = [member["views"].get(v) for v in CHARACTER_VIEWS]
         outfit_id = shot["outfits"].get(cid, "default")
         outfit = _by_id(member.get("outfits", []), outfit_id)
         rels.append(outfit.get("plate") if outfit else None)
         chars[cid] = _verified_rels(project_dir, state, cid, rels, excluded)
+        kept = set(chars[cid])
+        views[cid] = {n: r for n, r in zip(names, rels, strict=True) if r and r in kept}
     products: list[str] = []
     for pid in shot["products"]:
         item = _by_id(vault["products"], pid)
@@ -276,7 +280,8 @@ def shot_refs(project_dir: Path, shot_id: str) -> dict[str, Any]:
             locations = _verified_rels(project_dir, state, place["id"], list(place.get("plates", [])), excluded)
     bible = vault["style_bible"]
     style = _verified_rels(project_dir, state, "style_bible", list(bible["plates"]), excluded) if bible["approved"] else []
-    return {"characters": chars, "products": products, "locations": locations, "style": style, "excluded": excluded}
+    return {"characters": chars, "character_views": views, "products": products, "locations": locations,
+            "style": style, "excluded": excluded}
 
 
 def identity_block(project_dir: Path, shot_id: str) -> str:

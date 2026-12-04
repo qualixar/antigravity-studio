@@ -344,7 +344,7 @@ def test_stage_graph_states_staleness_and_modes(tmp_path: Path) -> None:
     project = tmp_path / "p"
     first = stage_graph.next_actions(project)
     assert first["mode"] == "director" and first["next"].startswith("Do: Write the story")
-    for node in ("story", "beat_sheet", "cast", "bible", "keyframes"):
+    for node in ("story", "beat_sheet", "cast", "bible", "scene_breakdown", "keyframes"):
         stage_graph.set_state(project, node, "approved")
     stage_graph.set_state(project, "animation", "running")
     stage_graph.set_state(project, "cast", "needs_approval")  # re-opening an approved node
@@ -371,7 +371,7 @@ def test_stage_graph_states_staleness_and_modes(tmp_path: Path) -> None:
 
 def test_stage_modes_decide_approvals(tmp_path: Path) -> None:
     assert [n for n in stage_graph.NODES if stage_graph.requires_approval("producer", n)] == [
-        "cast", "storyboard_approval", "final_cut"]
+        "cast", "scene_breakdown", "storyboard_approval", "final_cut"]
     assert not any(stage_graph.requires_approval("auto", n) for n in stage_graph.NODES)
     assert all(stage_graph.requires_approval("director", n) for n in stage_graph.NODES)
     project = tmp_path / "p"

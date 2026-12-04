@@ -11,7 +11,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import google_media, keyframe_gate, lanes, model_caps, progress, prompt_lint
+from antigravity_studio import (
+    google_media,
+    keyframe_gate,
+    keyframe_refs,
+    lanes,
+    model_caps,
+    progress,
+    prompt_lint,
+    scene_breakdown,
+)
 from antigravity_studio.errors import StudioError, failure_payload
 from antigravity_studio.hashing import read_json, sha256_file
 from antigravity_studio.production_common import (
@@ -36,39 +45,44 @@ CHAIN_NOTE = (
     "The last attached image is this scene's opening picture; keep its lighting, palette and "
     "camera feel so the two frames sit together."
 )
+COMPOSITE_NOTE = (
+    "One reference picture shows {names} side by side, left to right: they are the background characters "
+    "of this shot, and keep their faces, hair and clothes as shown."
+)
+BREAKDOWN_WARNING = (
+    "This project has no finished scene breakdown (each scene's action and camera coverage). Keyframes were "
+    "made anyway; run scene breakdown with --write-template and write the coverage with the person next time."
+)
 _STATUS_SCORE = {"PASS": 3, "WARN": 2, "NEEDS_HUMAN": 1, "FAIL": 0}
 
 
 # --------------------------------------------------------------------------- planning
 
 
-def build_keyframe_prompt(project_dir: Path, shot: dict[str, Any], chained: bool) -> str:
+def build_keyframe_prompt(
+    project_dir: Path, shot: dict[str, Any], chained: bool, composite_names: list[str] | None = None,
+) -> str:
     from antigravity_studio import vault
 
     parts = [vault.identity_block(project_dir, str(shot["id"])).strip(), shot_prompt(shot, "keyframe")]
+    if composite_names:
+        parts.append(COMPOSITE_NOTE.format(names=", ".join(composite_names)))
     if chained:
         parts.append(CHAIN_NOTE)
     parts.append(avoid_line(shot))
     return "\n\n".join(p for p in parts if p)
 
 
-def _flat_refs(refs: dict[str, Any], model: str) -> list[str]:
-    """Reference plates for the image model; style plates drop out when the model takes none."""
-    caps = model_caps.caps_for(model) if model in model_caps.MODEL_CAPS else None
-    rels = [r for plates in (refs.get("characters") or {}).values() for r in plates]
-    rels += list(refs.get("products") or []) + list(refs.get("locations") or [])
-    if caps is None or caps.max_style_refs != 0:
-        rels += list(refs.get("style") or [])
-    return rels
+def _display_names(project_dir: Path, cids: tuple[str, ...]) -> list[str]:
+    from antigravity_studio import vault
 
-
-def _ref_counts(refs: dict[str, Any], model: str, chained: bool) -> dict[str, Any]:
-    keep_style = model not in model_caps.MODEL_CAPS or model_caps.caps_for(model).max_style_refs != 0
-    return {
-        "characters": {cid: len(rels) for cid, rels in (refs.get("characters") or {}).items()},
-        "objects": len(refs.get("products") or []) + len(refs.get("locations") or []) + int(chained),
-        "styles": len(refs.get("style") or []) if keep_style else 0,
-    }
+    names: list[str] = []
+    for cid in cids:
+        try:
+            names.append(str(vault.character(project_dir, cid).get("name") or cid))
+        except (KeyError, StopIteration):
+            names.append(cid)
+    return names
 
 
 def _previous_start(manifest: dict[str, Any], shot_id: str, made: dict[str, str]) -> str | None:
@@ -93,21 +107,32 @@ def _plan_shot(
     from antigravity_studio import vault
 
     shot_id = str(shot["id"])
-    refs = vault.shot_refs(project_dir, shot_id)
-    prompt = build_keyframe_prompt(project_dir, shot, will_chain)
-    counts = _ref_counts(refs, model, will_chain)
+    plan = keyframe_refs.plan_keyframe_refs(shot_id, vault.shot_refs(project_dir, shot_id), model, will_chain)
+    names = _display_names(project_dir, plan.composite_members)
+    prompt = build_keyframe_prompt(project_dir, shot, will_chain, names)
+    known = model in model_caps.MODEL_CAPS
     lint = prompt_lint.lint_prompt(
-        prompt, model_id=model if model in model_caps.MODEL_CAPS else None,
-        ref_counts=counts if model in model_caps.MODEL_CAPS else None,
+        prompt, model_id=model if known else None,
+        ref_counts=plan.counts(will_chain) if known else None,
         forbidden_terms=prompt_lint.manifest_forbidden_terms(manifest),
         shot_kind=prompt_lint.shot_kind_of(shot),
+        characters=prompt_lint.shot_characters(shot),
+        allowed_elements=prompt_lint.manifest_allowed_elements(manifest),
     )
     if not lint.ok:
         raise fix_input("prompt_lint_failed", f"The keyframe prompt for {shot_id} failed its checks.",
                         "Fix the prompt in the project file, then run storyboard generate again.",
                         "; ".join(lint.errors))
-    return {"shot": shot, "shot_id": shot_id, "refs": _flat_refs(refs, model), "prompt": prompt,
-            "aspect": project_aspect(manifest)}
+    return {"shot": shot, "shot_id": shot_id, "plan": plan, "refs": plan.flat(), "prompt": prompt,
+            "aspect": project_aspect(manifest), "warnings": list(lint.warnings)}
+
+
+def _make_composite(project_dir: Path, plan: dict[str, Any]) -> None:
+    """Build the cast composite (if the shot needs one) and record its SHA-256 in the shot's state."""
+    ref_plan = plan["plan"]
+    if ref_plan.composite_rel:
+        record = keyframe_refs.build_cast_composite(project_dir, ref_plan)
+        update_shot_state(project_dir, plan["shot_id"], cast_composite=record)
 
 
 # --------------------------------------------------------------------------- generation
@@ -167,6 +192,8 @@ def generate_keyframes(
         _plan_shot(root, manifest, s, model, will_chain=_will_chain(manifest, str(s["id"]), chosen_ids))
         for s in selected
     ]
+    for plan in plans:  # after every lint passed, before any spend: composites are local and free
+        _make_composite(root, plan)
     results: list[dict[str, Any]] = []
     made: dict[str, str] = {}
     total = len(plans)
@@ -183,8 +210,11 @@ def generate_keyframes(
         finished = len(results) == total and all(r.get("ok") for r in results)
         progress.emit(root, "storyboard", 100.0 if finished else 100.0 * len(results) / max(total, 1),
                       f"{len(results)} of {total} shots done" if total else "no shots", done=True)
-    return {"ok": all(r.get("ok") for r in results), "lane": decision.lane, "model": model,
-            "reason": decision.reason, "shots": results}
+    out = {"ok": all(r.get("ok") for r in results), "lane": decision.lane, "model": model,
+           "reason": decision.reason, "shots": results}
+    if not scene_breakdown.analyze(manifest)["complete"]:
+        out = {**out, "scene_breakdown_missing": True, "scene_breakdown_warning": BREAKDOWN_WARNING}
+    return out
 
 
 def _will_chain(manifest: dict[str, Any], shot_id: str, chosen_ids: list[str]) -> bool:
