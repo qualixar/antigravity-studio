@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from antigravity_studio import downloads, lanes, prompt_lint_rules, shots, vault
+from antigravity_studio import downloads, lanes, shots, vault
 from antigravity_studio.browser import chrome
 from antigravity_studio.browser.agent_browser import AgentBrowser, resolve_binary
 from antigravity_studio.browser.flow import (
@@ -25,6 +25,7 @@ from antigravity_studio.errors import (
     StudioError,
     StudioFailure,
     failure_payload,
+    sanitize_detail,
     with_detail,
 )
 from antigravity_studio.hashing import safe_resolve_inside
@@ -38,7 +39,7 @@ from antigravity_studio.production_common import (
     shot_state,
     update_shot_state,
 )
-from antigravity_studio.prompt_lint import lint_prompt, manifest_forbidden_terms, shot_kind_of
+from antigravity_studio.prompt_lint import lint_shot_prompt
 from antigravity_studio.storyboard import keyframe_is_approved
 from antigravity_studio.tool_registry import studio_tool
 
@@ -239,10 +240,9 @@ def _preflight(root: Path, shot_id: str, *, auto_submit: bool, aspect: str | Non
     seconds, seconds_source = _flow_length(shot, duration_sec, selectors)
     manifest = vault.load_manifest(root)
     aspect = aspect or project_aspect(manifest)
-    verdict = lint_prompt(text, shot_kind=shot_kind_of(shot), forbidden_terms=manifest_forbidden_terms(manifest))
+    # every rule the lint command runs; Flow's own length sets the avatar word budget (its voice stutters past it)
+    verdict = lint_shot_prompt(manifest, shot, text, kind="video", duration_sec=seconds, avatar=avatar)
     errors = list(verdict.errors)
-    if avatar or prompt_lint_rules.is_avatar_shot(shot):  # Flow's voice stutters past the word budget
-        errors += prompt_lint_rules.spoken_word_budget(text, seconds, prompt_lint_rules.explicit_lines(shot))
     if errors:
         raise _fix("prompt_lint_failed", f"The prompt for {shot_id} failed the lint: {'; '.join(errors)}",
                    "Fix the prompt (it must be self-contained and end with an Avoid: line), then run again.")
@@ -260,20 +260,26 @@ def _preflight(root: Path, shot_id: str, *, auto_submit: bool, aspect: str | Non
 
 
 def _retryable_here(err: StudioError) -> bool:
+    """A failure worth one more try of the fill-in. A page that looked changed counts: the step never presses
+    Generate, so trying again cannot spend, and a popover that was still sliding in is usually there the second time
+    (Antigravity's 0.3.2 test, 4 Dec 2026). A real page change fails the second time too, with its detail."""
     failure = err.failure
     if failure.error_class is ErrorClass.CHALLENGE:
         return False  # a Google check is never retried
-    return failure.error_class is ErrorClass.RETRYABLE or failure.code == "browser_error"
+    return failure.error_class in (ErrorClass.RETRYABLE, ErrorClass.UI_CHANGED) or failure.code == "browser_error"
 
 
-def _attempt(step: Callable[[], _T]) -> tuple[_T, int]:
-    """Run ``step``; on a passing browser error run it once more. Returns (result, attempts)."""
+def _attempt(step: Callable[[], _T], notes: dict[str, Any] | None = None) -> tuple[_T, int]:
+    """Run ``step``; on a passing browser error run it once more. Returns (result, attempts). When ``notes`` is
+    given, a retried first failure is recorded there (``first_attempt_error``), so a report can say what went wrong."""
     try:
         return step(), 1
     except StudioError as err:
         if not _retryable_here(err):
             raise
         first = err
+    if notes is not None:
+        notes["first_attempt_error"] = {"code": first.failure.code, "detail": sanitize_detail(first.failure.detail)}
     _nap(RETRY_PAUSE_SEC)
     try:
         return step(), 2
@@ -325,13 +331,14 @@ def studio_flow_generate(
                      selectors=selectors, duration_sec=duration_sec, avatar=bool(flow_assets))
     flow = _open_flow(root, selectors, auto_submit=auto_submit, background=background)
     assets = list(flow_assets or [])
+    notes: dict[str, Any] = {}
     (left, _baseline), attempts = _attempt(lambda: _prepare(
-        flow, root, job, model=model, flow_assets=assets, auto_submit=auto_submit))
+        flow, root, job, model=model, flow_assets=assets, auto_submit=auto_submit), notes)
     update_shot_state(root, shot_id, flow_wave=None)  # a hand-run generate starts the shot over for the wave runner
     outcome = flow.submit(auto_submit=auto_submit)  # never retried: a second Generate would spend credits twice
-    return _generate_report(root, job, left, outcome, attempts, flow.background, assets,
-                            {"model": model, "duration_sec": job.seconds, "duration_source": job.seconds_source,
-                             "aspect": job.aspect, "resolution": "720p", "count": 1})
+    return {**_generate_report(root, job, left, outcome, attempts, flow.background, assets,
+                               {"model": model, "duration_sec": job.seconds, "duration_source": job.seconds_source,
+                                "aspect": job.aspect, "resolution": "720p", "count": 1}), **notes}
 
 
 def _generate_report(root: Path, job: _Job, left: list[Path], outcome: dict[str, Any], attempts: int,

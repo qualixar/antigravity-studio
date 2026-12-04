@@ -1,21 +1,26 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "verified_live": false,
-  "captured_on": null,
+  "captured_on": "2026-12-04",
   "gemini_ui_version": "gemini.google.com, Dec 2026 (Create Music, Lyria 3 Pro)",
   "gemini_url": "https://gemini.google.com/app",
-  "note": "NOT verified on the live page yet. These locators are educated guesses at the control names Gemini uses for Create Music (Tools menu, Create music, the prompt bar, Create, a track's Play and Download controls); none was captured from a real session. Until a live capture sets verified_live to true, any control that is not found fails the run with ui_changed before anything is clicked; the studio never guesses another control. A locator is {\"by\": \"role\"|\"text\"|\"label\", \"value\": \"<role or text>\", \"name\": \"<accessible name or null>\"}. Accessible names compare exactly (case-insensitive) or, failing that, when exactly one element contains the text.",
+  "note": "Captured live on 4 Dec 2026 (studio Chrome, gemini.google.com/app): the Tools menu is the button \"Upload & tools\", its item is the menu checkbox \"Create music\", music mode shows a \"Deselect Music\" chip with Length, Vocals and Genre, and the send button \"Send message\" appears only after text is typed (an empty prompt shows Dictate instead). The controls in verified_controls are proven live; result_track, download_button and download_audio_option are not yet, so a track that is not found fails with ui_changed and the studio never guesses another control. A locator is {\"by\": \"role\"|\"text\"|\"label\", \"value\": \"<role or text>\", \"name\": \"<accessible name or null>\"}.",
   "in_progress_pattern": "(?i)(creating|generating) (your )?(song|track|music)",
   "selectors": {
     "tools_button": {
       "by": "role",
       "value": "button",
-      "name": "Tools"
+      "name": "Upload & tools"
     },
     "create_music_option": {
-      "by": "text",
-      "value": "Create music",
-      "name": null
+      "by": "role",
+      "value": "menuitemcheckbox",
+      "name": "Create music"
+    },
+    "music_active": {
+      "by": "role",
+      "value": "button",
+      "name": "Deselect Music"
     },
     "prompt_box": {
       "by": "role",
@@ -25,7 +30,7 @@
     "create_button": {
       "by": "role",
       "value": "button",
-      "name": "Create"
+      "name": "Send message"
     },
     "result_track": {
       "by": "role",
@@ -42,5 +47,12 @@
       "value": "Audio (MP3)",
       "name": null
     }
-  }
+  },
+  "verified_controls": [
+    "tools_button",
+    "create_music_option",
+    "music_active",
+    "prompt_box",
+    "create_button"
+  ]
 }

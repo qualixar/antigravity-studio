@@ -58,6 +58,9 @@ _CREDENTIAL = re.compile(
     r"\b\s*[=:]\s*(?:bearer\s+)?[^\s;,]+(?:\s*;\s*[A-Za-z_]+=[^\s;,]+)*")
 _BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")
 _PUBLIC_DETAIL_PREFIX = "browser_"
+# Codes whose generic message says nothing on its own: the (sanitized) detail is what lets an agent act. Antigravity's
+# 0.3.2 test (4 Dec 2026) got a bare "An input value was not valid." and a ui_changed with no detail.
+_PUBLIC_DETAIL_CODES = frozenset({"ui_changed", "invalid_value", "internal_error", "file_not_found"})
 
 
 def sanitize_detail(text: str, *, limit: int = _PAYLOAD_DETAIL_LIMIT) -> str:
@@ -106,8 +109,9 @@ class StudioError(Exception):
 def failure_payload(failure: StudioFailure) -> dict[str, Any]:
     """Public JSON shape for CLI and MCP output.
 
-    ``detail`` is left out, except for browser errors (code ``browser_*``): their detail names the helper command
-    and its complaint, so an agent can diagnose a failure it cannot reproduce. It is sanitized first.
+    ``detail`` is left out, except for browser errors (code ``browser_*``) and the generic codes in
+    ``_PUBLIC_DETAIL_CODES``: their detail is the only thing that says what went wrong, so an agent can diagnose a
+    failure it cannot reproduce. It is sanitized first (home paths, tokens and cookies removed, length cut).
     """
     payload: dict[str, Any] = {
         "ok": False,
@@ -118,7 +122,8 @@ def failure_payload(failure: StudioFailure) -> dict[str, Any]:
         "fix": dict(failure.fix),
         "retry_after_sec": failure.retry_after_sec,
     }
-    if failure.code.startswith(_PUBLIC_DETAIL_PREFIX) and failure.detail:
+    public = failure.code.startswith(_PUBLIC_DETAIL_PREFIX) or failure.code in _PUBLIC_DETAIL_CODES
+    if public and failure.detail:
         payload["detail"] = sanitize_detail(failure.detail)
     return payload
 

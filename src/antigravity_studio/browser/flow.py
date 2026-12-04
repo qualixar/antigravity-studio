@@ -49,6 +49,13 @@ CAPTURED_FILE_ATTR = "data-agstudio-captured-file"
 VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 COVERED_WAIT_SEC = 0.7
 NEW_PROJECT_WAIT_SEC = 12.0
+# A control that is about to appear (a popover sliding in): looked up this many times, this far apart, before the
+# studio says the page changed. Counted tries, not a clock, so a stubbed sleep in tests never spins.
+CONTROL_WAIT_TRIES = 6
+CONTROL_POLL_SEC = 0.5
+SETTINGS_OPEN_TRIES = 8  # 4 s for the settings popover after one click, then one more click (a dropped first click)
+_PAGE_ROLES = ("radio", "menuitem", "button", "slider", "tab")
+_PROJECT_ROOT_RE = re.compile(r"^(https?://[^/]+/project/[^/?#]+)[/?#].+$")
 LAST_SUBMIT_FILE = "flow-last-submit.json"
 # An error from clicking a control that is not there to click: Flow and agent-browser word it several ways.
 _NOT_CLICKABLE_RE = re.compile(
@@ -69,11 +76,25 @@ def selectors_not_captured() -> StudioError:
         {"kind": "human", "reason": "capture_flow_selectors"}))
 
 
-def ui_page_changed(names: list[str]) -> StudioError:
+def ui_page_changed(names: list[str], detail: str = "") -> StudioError:
     return StudioError(StudioFailure(
         ErrorClass.UI_CHANGED, "ui_changed", f"Flow's page changed: {', '.join(names)}.",
         "The studio stopped before clicking anything; update the selectors or report this.",
-        {"kind": "report_bug", "reason": "ui_changed", "names": names}))
+        {"kind": "report_bug", "reason": "ui_changed", "names": names}, detail=detail))
+
+
+def page_controls(browser: AgentBrowser, limit: int = 40) -> str:
+    """The page address and the controls on it (role "name"), for a ui_changed detail. Never raises: a failure
+    to describe the page must not hide the failure being described."""
+    try:
+        url = browser.get_url()
+        snap = browser.snapshot()
+        refs = snap.get("refs", {}) if isinstance(snap, dict) else {}
+        seen = [f'{n.get("role")} "{str(n.get("name", ""))[:40]}"' for n in refs.values()
+                if isinstance(n, dict) and n.get("role") in _PAGE_ROLES]
+        return f"url={url}; controls: " + ", ".join(dict.fromkeys(seen[:limit]))
+    except Exception as exc:  # noqa: BLE001 - only describing the page; the caller's error is the real one
+        return f"page could not be read ({type(exc).__name__})"
 
 
 def duration_not_set(shown: int | None, wanted: int) -> StudioError:
@@ -157,11 +178,23 @@ class FlowAdapter(CardsMixin, FramesMixin, EditPageMixin):
             raise
 
     def resolve(self, name: str, **fmt: str) -> str:
-        """The element reference for a named locator; UI_CHANGED naming it when Flow no longer has it."""
+        """The element reference for a named locator; UI_CHANGED naming it (and what the page shows instead) when
+        Flow no longer has it."""
         ref = ref_of(self._find(name, **fmt))
         if ref is None:
-            raise ui_page_changed([name])
+            wanted = self._locator(name, **fmt) or {}
+            raise ui_page_changed([name], f'wanted {wanted.get("value")} "{wanted.get("name") or ""}"; '
+                                          + page_controls(self.browser))
         return ref
+
+    def _await(self, name: str, tries: int = CONTROL_WAIT_TRIES, **fmt: str) -> bool:
+        """True once ``name`` is on the page, looking up to ``tries`` times ``CONTROL_POLL_SEC`` apart."""
+        for attempt in range(tries):
+            if self.present(name, **fmt):
+                return True
+            if attempt < tries - 1:
+                self._sleep(CONTROL_POLL_SEC)
+        return False
 
     # ------------------------------------------------------------------ steps
 
@@ -172,7 +205,12 @@ class FlowAdapter(CardsMixin, FramesMixin, EditPageMixin):
         page, which has no prompt box.
         """
         self.browser.keep_live()
-        if url is None and "/project/" in self.browser.get_url():
+        here = self.browser.get_url()
+        inner = _PROJECT_ROOT_RE.match(here) if url is None else None
+        if inner:  # a clip's /edit/<id> page (or any page inside the project) has no settings: go to the project
+            self.browser.open(inner.group(1))
+            here = inner.group(1)
+        if url is None and "/project/" in here:
             self.browser.guard("open")
             self._wait_for_any(("prompt_box",))
             return
@@ -218,10 +256,26 @@ class FlowAdapter(CardsMixin, FramesMixin, EditPageMixin):
         for _ in range(2):
             self.browser.press("Escape")
 
+    def _settings_open(self) -> bool:
+        if self._has("model_picker") and self.present("model_picker"):
+            return True
+        return self._has("mode_option") and self.present("mode_option", value="Video")
+
     def _ensure_settings(self) -> None:
-        """Flow keeps mode, aspect, model, resolution, length and count in one popover behind a trigger."""
-        if self._has("settings_trigger") and not self.present("model_picker"):
-            self.browser.click(self.resolve("settings_trigger"))
+        """Flow keeps mode, aspect, model, resolution, length and count in one popover behind a trigger.
+
+        Antigravity's 0.3.2 test (4 Dec 2026) saw the next step miss the popover's Video choice. Open counts when
+        either the model picker or the Video choice is showing (so an open popover is never clicked shut), the
+        popover gets time to slide in, and a click Flow dropped is made once more. If it still is not there, the
+        next lookup names what is missing and what the page shows."""
+        if not self._has("settings_trigger") or self._settings_open():
+            return
+        for _click in range(2):
+            self.click_named("settings_trigger")
+            for _look in range(SETTINGS_OPEN_TRIES):
+                self._sleep(CONTROL_POLL_SEC)
+                if self._settings_open():
+                    return
 
     def _choose(self, picker: str, option: str, value: str) -> None:
         self._ensure_settings()
@@ -233,6 +287,7 @@ class FlowAdapter(CardsMixin, FramesMixin, EditPageMixin):
         """Click a named control; when an opening menu still covers it, look it up again and retry.
 
         Found live (3 Dec 2026): Flow's menus slide in, and a click in that moment lands on the overlay."""
+        self._await(name, **fmt)  # a control in a menu that is still sliding in: give it a moment
         for attempt in range(1, COVERED_TRIES + 1):
             try:
                 self.browser.click(self.resolve(name, **fmt))

@@ -140,6 +140,36 @@ def lint_prompt(
     return LintResult(ok=not errors, errors=tuple(errors), warnings=tuple(warnings))
 
 
+def lint_shot_prompt(
+    manifest: dict[str, Any], shot: dict[str, Any], prompt: str, *, kind: str, model_id: str | None = None,
+    ref_counts: dict[str, Any] | None = None, duration_sec: float | None = None, avatar: bool = False,
+) -> LintResult:
+    """Lint one shot's prompt with every rule that applies to it: the one call the lint command, the keyframe
+    generator, the video generator and Flow all make, so they can never disagree (Antigravity's 0.3.2 test,
+    4 Dec 2026: the lint command passed none of the 0.3.2 shot context and missed four rules).
+
+    ``kind`` is "keyframe" (a still: no speech rules) or "video". ``duration_sec`` overrides the shot's own length
+    (Flow's real setting); ``avatar`` turns the spoken word budget on for a shot that is not marked as one."""
+    if kind not in ("keyframe", "video"):
+        raise ValueError(f"unknown prompt kind '{kind}'")
+    video = kind == "video"
+    seconds = duration_sec if duration_sec is not None else shot.get("duration_sec")
+    return lint_prompt(
+        prompt,
+        shot_kind=shot_kind_of(shot),
+        model_id=model_id,
+        ref_counts=ref_counts,
+        forbidden_terms=manifest_forbidden_terms(manifest),
+        characters=shot_characters(shot),
+        allowed_elements=manifest_allowed_elements(manifest),
+        speech_mode=shot.get("speech_mode"),
+        check_speech=video,
+        avatar=video and (avatar or rules.is_avatar_shot(shot)),
+        duration_sec=float(seconds) if isinstance(seconds, int | float) else None,
+        dialogue_lines=rules.explicit_lines(shot),
+    )
+
+
 def _gate(passed: bool, summary: str, metrics: dict[str, Any], issues: list[str]) -> dict[str, Any]:
     return {
         "gate_id": GATE_ID,
@@ -167,8 +197,6 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(shots, list) or not shots:
         return _gate(False, "No shots[] to lint.", {"shots_checked": 0, "shots_failed": 0},
                      ["manifest has no shots[] list"])
-    forbidden = manifest_forbidden_terms(manifest)
-    allowed = manifest_allowed_elements(manifest)
     issues: list[str] = []
     warnings: list[str] = []
     checked = failed = 0
@@ -185,20 +213,8 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
             continue
         checked += 1
         model = shot.get("model") if shot.get("model") in MODEL_CAPS else None
-        res = lint_prompt(
-            prompt,
-            shot_kind=shot_kind_of(shot),
-            model_id=model,
-            ref_counts=_shot_ref_counts(shot) if model else None,
-            forbidden_terms=forbidden,
-            characters=shot_characters(shot),
-            allowed_elements=allowed,
-            speech_mode=shot.get("speech_mode"),
-            check_speech=True,
-            avatar=rules.is_avatar_shot(shot),
-            duration_sec=shot.get("duration_sec"),
-            dialogue_lines=rules.explicit_lines(shot),
-        )
+        res = lint_shot_prompt(manifest, shot, prompt, kind="video", model_id=model,
+                               ref_counts=_shot_ref_counts(shot) if model else None)
         warnings += [f"{sid}: {w}" for w in res.warnings]
         if not res.ok:
             failed += 1

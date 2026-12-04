@@ -24,7 +24,9 @@ from antigravity_studio.score import MUSIC_SUFFIXES
 
 SELECTORS_FILE = "gemini_music_selectors.json"
 GEMINI_HOST = "gemini.google.com"
-REQUIRED = ("tools_button", "create_music_option", "prompt_box", "create_button", "result_track", "download_button")
+REQUIRED = ("tools_button", "create_music_option", "music_active", "prompt_box", "create_button", "result_track",
+            "download_button")
+SEND_WAIT_SEC = 10.0  # Gemini swaps Dictate for "Send message" a moment after text is typed
 PAGE_READY_SEC = 30.0
 PAGE_POLL_SEC = 1.0
 COVERED_TRIES = 4
@@ -166,17 +168,23 @@ class GeminiMusicAdapter:
         self.browser.guard("open")
         if not self._wait_for("prompt_box"):
             raise ui_page_changed(["prompt_box"])
-        if self.present("create_button"):
-            return  # Create Music is already started in this chat
+        # Live (4 Dec 2026): music mode shows a "Deselect Music" chip. The send button is NOT a sign of it: with an
+        # empty prompt Gemini shows Dictate there, and "Send message" only appears after text is typed.
+        if self.present("music_active"):
+            return  # Create Music is already on in this chat
         self.click_named("tools_button")
+        if not self._wait_for("create_music_option", MENU_WAIT_SEC):
+            raise ui_page_changed(["create_music_option"])
         self.click_named("create_music_option")
         self.browser.guard("create_music")
-        if not self._wait_for("create_button", PAGE_READY_SEC):
-            raise ui_page_changed(["create_button"])
+        if not self._wait_for("music_active", MENU_WAIT_SEC):
+            raise ui_page_changed(["music_active"])
 
     def fill_prompt(self, text: str) -> None:
-        """Type the music prompt (already composed by ``compose_prompt``)."""
+        """Type the music prompt (already composed by ``compose_prompt``); Gemini then shows its send button."""
         self.browser.fill(self.resolve("prompt_box"), text)
+        if not self._wait_for("create_button", SEND_WAIT_SEC):
+            raise ui_page_changed(["create_button"])
 
     def focus_create(self) -> bool:
         spec = self.data["selectors"].get("create_button") or {}

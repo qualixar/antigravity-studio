@@ -9,6 +9,7 @@ The worst frame decides each dimension and the take; every timestamp is listed i
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ SAMPLE_TIMES_SEC = (0.5, 2.0, 4.0, 6.0)
 END_MARGIN_SEC = 0.1  # the near-end frame sits this far before the container end
 MIN_GAP_SEC = 0.5  # a fixed time this close to the near-end frame is dropped as a duplicate
 EVIDENCE_DIR = "evidence/shots"
+JUDGE_WORKERS = 5  # frames judged at once; each frame still asks its questions in turn
 DIMENSIONS = ("face", "wardrobe", "product", "location", "style")
 _RANK = {"FAIL": 3, "UNSCORABLE": 2, "LOOK": 1, "PASS": 0}
 
@@ -57,15 +59,19 @@ def _worst(findings: dict[str, dict[str, Any]]) -> str:
 
 def _per_frame(project_dir: Path, manifest: dict[str, Any], shot: dict[str, Any], take_id: str,
                pairs: list[tuple[float, Any]]) -> list[dict[str, Any]]:
-    rows = []
+    """Save every sampled frame, then judge the frames at the same time (Antigravity's 0.3.2 test, 4 Dec 2026:
+    one frame after another took about 4 minutes and outlived the 3-minute MCP call). Order is kept."""
+    saved: list[tuple[float, str, Path]] = []
     for t_sec, image in pairs:
         rel = _frame_rel(str(shot["id"]), take_id, t_sec)
         path = resolve_rel(project_dir, rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         image.convert("RGB").save(path, quality=90)
-        findings = _judge_frame(project_dir, manifest, shot, path)
-        rows.append({"t_sec": round(t_sec, 2), "verdict": _worst(findings), "image": rel, "findings": findings})
-    return rows
+        saved.append((t_sec, rel, path))
+    with ThreadPoolExecutor(max_workers=max(1, min(JUDGE_WORKERS, len(saved)))) as pool:
+        judged = list(pool.map(lambda item: _judge_frame(project_dir, manifest, shot, item[2]), saved))
+    return [{"t_sec": round(t_sec, 2), "verdict": _worst(findings), "image": rel, "findings": findings}
+            for (t_sec, rel, _path), findings in zip(saved, judged, strict=True)]
 
 
 def _worst_gates(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

@@ -360,6 +360,10 @@ def import_image(project_dir: Path, source: str, rel: str) -> str:
     project_dir = Path(project_dir).expanduser()
     dest = safe_resolve_inside(project_dir, rel)
     src = Path(source).expanduser()
+    if not src.is_file() and not src.is_absolute():
+        # A path written relative to the project ("cast/varun_front.png"), the way studio_present takes it
+        # (Antigravity's 0.3.2 test, 4 Dec 2026: bible create refused it). It must stay inside the project.
+        src = safe_resolve_inside(project_dir, src.as_posix())
     if not src.is_file():
         raise FileNotFoundError(f"Image not found: {source}")
     if src.resolve() != dest:

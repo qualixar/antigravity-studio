@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="#install-in-one-minute">Install</a> ·
+  <a href="#made-with-antigravity-studio">Made with it</a> ·
   <a href="#what-you-can-make">What you can make</a> ·
   <a href="#the-creative-hub">Creative hub</a> ·
   <a href="#the-7-reliability-gates">7 gates</a> ·
@@ -49,6 +50,24 @@ it, hitting broadcast loudness, avoiding a copyright strike, and proving any of 
 other 90%. Your agent (Antigravity, Gemini or Claude) does the creative direction; the studio keeps state on disk,
 hashes every artifact, and checks the result mechanically. This is AI Reliability Engineering applied to film:
 the agent never grades its own homework.
+
+## Made with Antigravity Studio
+
+These loops come from *Rural Ragnarok*, a 78-second short film made with this studio for Episode 2 of the
+[Qualixar AI YouTube channel](https://www.youtube.com/@Qualixar-AI). The villagers keep their faces and wardrobe
+from the sweet shop to the wrestling pit: when one shot drifted, the cast lock scored the face at 0.29, held the shot
+out of the cut, and passed the reshoot at 0.71.
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/transformation.gif" alt="A sweet-shop cook turns green mid-scene" width="100%"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/lightning.gif" alt="A villager raises a hammer as lightning strikes behind him" width="100%"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/clash.gif" alt="Hammer meets fist in a mud wrestling pit, clods flying" width="100%"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/jalebi-ending.gif" alt="The two fighters share tea and jalebi at the end" width="100%"></td>
+  </tr>
+</table>
 
 <p align="center"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/docs/diagrams/architecture.png" alt="Antigravity Studio architecture: hosts, MCP server, engines, reliability layer, local media and Google tools" width="100%"></p>
 

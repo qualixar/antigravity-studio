@@ -57,11 +57,14 @@ class FakeGemini(AgentBrowser):
     def elements(self) -> list[tuple[str, str]]:
         if "gemini.google.com" not in self.url:
             return []
-        els = [("button", "Tools"), ("textbox", "Enter a prompt for Gemini")]
+        # Modelled on the live page (4 Dec 2026): the tools menu is "Upload & tools", its item a menu checkbox, music
+        # mode a "Deselect Music" chip, and the send button appears only once the prompt has text (Dictate before).
+        els = [("button", "Upload & tools"), ("textbox", "Enter a prompt for Gemini")]
         if self.tools_open:
-            els.append(("menuitem", "Create music"))
+            els.append(("menuitemcheckbox", "Create music"))
         if self.music_mode:
-            els.append(("button", "Create"))
+            els.append(("button", "Deselect Music"))
+        els.append(("button", "Send message") if self.prompt.strip() else ("button", "Dictate (⌘⇧D)"))
         els += [("button", "Play track")] * self.tracks
         if self.tracks:
             els.append(("button", "Download track"))
@@ -103,12 +106,12 @@ class FakeGemini(AgentBrowser):
     def _click(self, ref: str) -> Any:
         _role, name = self.elements()[int(ref[2:])]
         self.clicked.append(name)
-        if name == "Tools":
+        if name == "Upload & tools":
             self.tools_open = True
         elif name == "Create music":
             self.tools_open, self.music_mode = False, True
-        elif name == "Create":
-            self.rendering = True
+        elif name == "Send message":
+            self.rendering, self.prompt = True, ""
         elif name == "Download track":
             self.menu_open = self.menu
             if not self.menu:
@@ -205,7 +208,7 @@ def test_compose_prompt_with_vocals_and_no_length() -> None:
 def test_open_music_starts_create_music_and_keeps_tab_live(gem: FakeGemini, tmp_path: Path) -> None:
     gem.url = "about:blank"
     make_adapter(gem, tmp_path).open_music()
-    assert gem.music_mode and gem.clicked == ["Tools", "Create music"]
+    assert gem.music_mode and gem.clicked == ["Upload & tools", "Create music"]
     assert ["tab", "keep", "live"] in gem.log
     assert ["tab", "new", "https://gemini.google.com/"] in gem.log  # no Gemini tab was open, so a new one
 
@@ -230,7 +233,7 @@ def test_open_music_stays_in_music_mode_when_already_there(gem: FakeGemini, tmp_
     assert gem.clicked == []
 
 
-@pytest.mark.parametrize("missing", ["Create music", "Create", "Tools", "Enter a prompt for Gemini"])
+@pytest.mark.parametrize("missing", ["Create music", "Send message", "Upload & tools", "Deselect Music", "Enter a prompt for Gemini"])
 def test_selector_miss_fails_with_ui_changed_and_never_guesses(gem: FakeGemini, tmp_path: Path, missing: str) -> None:
     gem.drop = (missing,)
     adapter = make_adapter(gem, tmp_path)
@@ -239,7 +242,7 @@ def test_selector_miss_fails_with_ui_changed_and_never_guesses(gem: FakeGemini, 
         adapter.fill_prompt("x")
     assert err.value.failure.error_class is ErrorClass.UI_CHANGED
     assert err.value.failure.code == "ui_changed"
-    assert not gem.rendering and "Create" not in gem.clicked  # nothing was submitted
+    assert not gem.rendering and "Send message" not in gem.clicked  # nothing was submitted
 
 
 def test_assisted_submit_leaves_create_for_the_person(gem: FakeGemini, tmp_path: Path) -> None:
@@ -247,7 +250,7 @@ def test_assisted_submit_leaves_create_for_the_person(gem: FakeGemini, tmp_path:
     adapter.open_music()
     adapter.fill_prompt("Warm lo-fi")
     out = adapter.submit(auto_submit=False)
-    assert out["waiting_for_human"] is True and "Create" not in gem.clicked
+    assert out["waiting_for_human"] is True and "Send message" not in gem.clicked
     assert gem.prompt == "Warm lo-fi" and gem.raised == 1  # a person has to press it, so the window comes forward
     assert any(c[0] == "eval" for c in gem.log)  # Create was focused
 
@@ -255,6 +258,7 @@ def test_assisted_submit_leaves_create_for_the_person(gem: FakeGemini, tmp_path:
 def test_assisted_background_does_not_raise_window(gem: FakeGemini, tmp_path: Path) -> None:
     adapter = make_adapter(gem, tmp_path, background=True)
     adapter.open_music()
+    adapter.fill_prompt("Warm lo-fi")
     adapter.submit(auto_submit=False)
     assert gem.raised == 0
 
@@ -265,12 +269,13 @@ def test_auto_submit_presses_create_exactly_once(gem: FakeGemini, tmp_path: Path
     adapter.fill_prompt("Warm lo-fi")
     out = adapter.submit(auto_submit=True)
     assert out == {"waiting_for_human": False, "submitted": True}
-    assert gem.clicked.count("Create") == 1 and gem.rendering
+    assert gem.clicked.count("Send message") == 1 and gem.rendering
 
 
 def test_auto_submit_uses_human_input_mode(gem: FakeGemini, tmp_path: Path) -> None:
     adapter = make_adapter(gem, tmp_path)
     adapter.open_music()
+    adapter.fill_prompt("Warm lo-fi")
     adapter.submit(auto_submit=True)
     assert gem.modes == ["human"]
 
@@ -286,6 +291,7 @@ def test_challenge_page_stops_before_anything_is_clicked(gem: FakeGemini, tmp_pa
 def test_wait_for_result_waits_for_a_new_finished_track(gem: FakeGemini, tmp_path: Path) -> None:
     adapter = make_adapter(gem, tmp_path)
     adapter.open_music()
+    adapter.fill_prompt("Warm lo-fi")
     adapter.submit(auto_submit=True)
     naps: list[float] = []
 
@@ -382,7 +388,7 @@ def test_generate_assisted_fills_prompt_and_hands_over(music_env: Any) -> None:
     res = music_tools.studio_music_generate(project_dir=str(music_env.root), prompt="Warm lo-fi", length_sec=60)
     assert res["ok"] and res["status"] == "waiting_for_human"
     assert res["selectors_verified_live"] is False
-    assert "Create" not in music_env.gem.clicked
+    assert "Send message" not in music_env.gem.clicked
     assert "Warm lo-fi" in music_env.gem.prompt and "60 seconds" in music_env.gem.prompt
     assert "no vocals" in music_env.gem.prompt.lower()  # instrumental is the default
     assert "music download" in res["next_step"]
@@ -394,7 +400,7 @@ def test_generate_auto_submit_needs_lane_f_auto(music_env: Any, monkeypatch: pyt
     assert err.value.failure.code == "auto_submit_off" and not music_env.gem.log
     monkeypatch.setattr(lanes, "load_config", lambda: type("C", (), {"lane_f_mode": "auto_submit"})())
     res = music_tools.studio_music_generate(project_dir=str(music_env.root), prompt="x", auto_submit=True)
-    assert res["status"] == "submitted" and music_env.gem.clicked.count("Create") == 1
+    assert res["status"] == "submitted" and music_env.gem.clicked.count("Send message") == 1
 
 
 @pytest.mark.parametrize(("kwargs", "code"), [
@@ -797,3 +803,19 @@ def test_a_closed_tab_is_rebound_to_the_preferred_host() -> None:
     assert ["tab", "t9"] in calls and ["tab", "t1"] not in calls
     assert br.with_input_mode("human").prefer_host == "gemini.google.com"
     assert AgentBrowser("/bin/ab", 1).prefer_host == "flow.google.com"  # Flow keeps its own default
+
+
+def test_empty_prompt_shows_dictate_not_send_so_music_mode_is_read_from_the_chip(gem: FakeGemini, tmp_path: Path) -> None:
+    """Antigravity's 0.3.2 test (4 Dec 2026): with an empty prompt Gemini shows Dictate, not a send button, so
+    opening Create Music must not wait for the send button; it appears only once the prompt is typed."""
+    adapter = make_adapter(gem, tmp_path)
+    adapter.open_music()
+    assert gem.music_mode and not adapter.present("create_button")
+    adapter.fill_prompt("Warm lo-fi")
+    assert adapter.present("create_button")
+
+
+def test_music_already_on_is_not_toggled_off(gem: FakeGemini, tmp_path: Path) -> None:
+    gem.music_mode = True
+    make_adapter(gem, tmp_path).open_music()
+    assert gem.clicked == [] and gem.music_mode

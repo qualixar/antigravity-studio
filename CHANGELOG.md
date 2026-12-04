@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format follows
 
 Everything here was found while making a real 18-shot film with 0.3.1.
 
+### Fixed after Antigravity's release test (4 Dec 2026)
+- **Flow settings.** The settings popover counts as open when the model picker or the Video choice shows (so an open
+  popover is never clicked shut), gets time to slide in, and a dropped click on its trigger is made once more. Every
+  control is given a moment to appear before the studio says the page changed. A clip's `/edit/` page is left for the
+  project before filling in. The fill-in (never Generate) is tried once more on a page glitch, and the result reports
+  `first_attempt_error`. `ui_changed` now carries a `detail`: the control it wanted and the controls on the page.
+- **Gemini music.** Selectors captured live: the tools menu is "Upload & tools", the item "Create music", music mode
+  a "Deselect Music" chip, and the send button ("Send message") appears only after the prompt is typed. The studio
+  now fills the prompt first and then looks for it.
+- **One lint for everything.** `prompt_lint.lint_shot_prompt` is the single call the lint command, the keyframe
+  generator, the video generator and Flow make. `agstudio lint` now runs the unreferenced-figure, speech-mode and
+  avatar word-budget rules, and checks a keyframe's references with the generator's own plan (two characters with
+  three views each no longer report "6 character refs exceed the cap of 4").
+- **Take register speed.** The sampled frames are judged at the same time; a take that took about 4 minutes (past
+  the 3-minute MCP call) now takes about 1.5 minutes with the visual judge on and under 30 seconds without it.
+- **Plain errors.** `invalid_value`, `internal_error` and `file_not_found` now include a sanitized `detail`.
+- **Project-relative images.** Cast, bible, product and location images may be given relative to the project.
+- **README.** A "Made with Antigravity Studio" section with four loops from the Episode 2 film.
+
 ### Added
 - **Conversation mode.** The studio now makes a film as a conversation with the person. `studio_present`
   (`agstudio present`) returns `chat_markdown` for the chat (pictures inline, scripts as an excerpt, clips as

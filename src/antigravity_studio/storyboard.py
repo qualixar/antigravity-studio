@@ -111,14 +111,9 @@ def _plan_shot(
     names = _display_names(project_dir, plan.composite_members)
     prompt = build_keyframe_prompt(project_dir, shot, will_chain, names)
     known = model in model_caps.MODEL_CAPS
-    lint = prompt_lint.lint_prompt(
-        prompt, model_id=model if known else None,
-        ref_counts=plan.counts(will_chain) if known else None,
-        forbidden_terms=prompt_lint.manifest_forbidden_terms(manifest),
-        shot_kind=prompt_lint.shot_kind_of(shot),
-        characters=prompt_lint.shot_characters(shot),
-        allowed_elements=prompt_lint.manifest_allowed_elements(manifest),
-    )
+    lint = prompt_lint.lint_shot_prompt(
+        manifest, shot, prompt, kind="keyframe", model_id=model if known else None,
+        ref_counts=plan.counts(will_chain) if known else None)
     if not lint.ok:
         raise fix_input("prompt_lint_failed", f"The keyframe prompt for {shot_id} failed its checks.",
                         "Fix the prompt in the project file, then run storyboard generate again.",
