@@ -988,3 +988,30 @@ def test_direct_download_with_a_prompt_clicks_that_cards_button(env: Env) -> Non
     assert clicks[-1] == '[data-agstudio-download="1"]'
     marks = [c["cmd"][1] for c in env.calls() if c["cmd"][0] == "eval" and "data-agstudio-download" in c["cmd"][1]]
     assert len(marks) == 1 and '"Acinematicshotofchai."' in marks[0]
+
+
+def test_keep_live_on_a_closed_tab_rebinds_instead_of_failing_the_run():
+    """Claude's live retest (4 Dec 2026): ``tab keep live`` is the first call of every run; when the bound tab had
+    been closed it failed the whole run with browser_tab_gone instead of binding to the open Flow tab."""
+    runner, calls = _scripted({"tab keep": [_GONE, '{"success": true, "data": {}}'],
+                               "tab list": [_tabs("https://www.youtube.com/", "https://flow.google.com/project/1")]})
+    AgentBrowser("ab", 9222, runner=runner).keep_live()
+    assert calls == [["tab", "keep", "live"], ["tab", "list"], ["tab", "t2"], ["tab", "keep", "live"]]
+
+
+_BUSY = json.dumps({"success": False, "error": "Failed to read: Resource temporarily unavailable (os error 35) (the "
+                    "command reached the daemon but no response came back; it may or may not have run, so it was not retried)"})
+
+
+def test_a_busy_helper_is_waited_for_on_commands_that_are_safe_to_repeat():
+    runner, calls = _scripted({"tab keep": [_BUSY, _BUSY, '{"success": true, "data": {}}']})
+    naps: list[float] = []
+    AgentBrowser("ab", 9222, runner=runner, sleep=naps.append).keep_live()
+    assert len(calls) == 3 and naps == [3.0, 6.0]
+
+
+def test_a_busy_helper_never_repeats_a_click():
+    runner, calls = _scripted({"click": [_BUSY]})
+    with pytest.raises(StudioError) as exc:
+        AgentBrowser("ab", 9222, runner=runner, sleep=lambda _s: None).click("@e1")
+    assert exc.value.failure.code == "browser_busy" and len(calls) == 1

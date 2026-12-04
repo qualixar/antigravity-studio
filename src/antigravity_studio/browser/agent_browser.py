@@ -17,6 +17,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,9 @@ CHALLENGE_RE = re.compile(
 _NOT_FOUND_RE = re.compile(r"not found|no element|no match|unable to (?:locate|find)|timed? ?out waiting|did not appear",
                            re.IGNORECASE)
 FLOW_HOST = "flow.google.com"
+# The helper's daemon was busy and sent no reply (live retest, 4 Dec 2026: a Gemini tab loading kept it busy ~24 s).
+_NO_REPLY_RE = re.compile(r"no response came back|failed to read|resource temporarily unavailable", re.IGNORECASE)
+BUSY_WAITS_SEC = (3.0, 6.0)  # waits between the tries of a command that is safe to repeat
 _UNREACHABLE_RE = re.compile(r"econnrefused|connection refused|cannot connect|could not connect|websocket", re.IGNORECASE)
 _TEXT_KEYS = ("url", "text", "result", "value", "title")
 _REF_KEYS = ("ref", "selector", "id")
@@ -114,9 +118,10 @@ class AgentBrowser:
         self, binary: Path | str, port: int, *, timeout: float = DEFAULT_TIMEOUT_SEC,
         download_path: Path | str | None = None, input_mode: str | None = None, runner: Runner = subprocess.run,
         evidence_dir: Path | None = None, raise_window: Callable[[], Any] | None = None,
-        prefer_host: str = FLOW_HOST,
+        prefer_host: str = FLOW_HOST, sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.binary, self.port, self.timeout = str(binary), int(port), float(timeout)
+        self._sleep = sleep
         self.prefer_host = prefer_host  # the tab to bind again to when the pinned one is closed
         self.download_path = str(download_path) if download_path else None
         self.input_mode = input_mode
@@ -128,7 +133,7 @@ class AgentBrowser:
         """A copy of this session that sends input the way a person does (``instant`` | ``smooth`` | ``human``)."""
         return AgentBrowser(self.binary, self.port, timeout=self.timeout, download_path=self.download_path,
                             input_mode=mode, runner=self._runner, evidence_dir=self.evidence_dir,
-                            raise_window=self._raise_window, prefer_host=self.prefer_host)
+                            raise_window=self._raise_window, prefer_host=self.prefer_host, sleep=self._sleep)
 
     def raise_window(self) -> None:
         """Bring the Chrome window forward when a human is needed (no-op without a raiser)."""
@@ -152,12 +157,32 @@ class AgentBrowser:
         bound again to the open Flow tab (or a new one) and the command runs once more.
         """
         try:
-            return self._run_once(args, timeout)
+            return self._run_patiently(args, timeout)
         except StudioError as exc:
-            if exc.failure.code != "browser_tab_gone" or args[:1] == ["tab"]:
+            # Every command rebinds, ``tab keep live`` included: it is the first call of every Flow and Gemini run, and
+            # skipping all ``tab`` commands here left a closed tab fatal (Claude's live retest, 4 Dec 2026). rebind
+            # uses _run_once, so it cannot loop; tab list, new and switch are the rebind's own commands and never rebind.
+            if exc.failure.code != "browser_tab_gone" or (args[:1] == ["tab"] and args[1:2] != ["keep"]):
                 raise
         self.rebind(self.prefer_host)
-        return self._run_once(args, timeout)
+        return self._run_patiently(args, timeout)
+
+    @staticmethod
+    def _repeatable(args: list[str]) -> bool:
+        """Commands that only read, or that land in the same state however often they run (never a click, a key,
+        typing, an upload or a new tab)."""
+        return args[:1] in (["snapshot"], ["get"]) or (args[:1] == ["tab"] and args[1:2] != ["new"])
+
+    def _run_patiently(self, args: list[str], timeout: float | None) -> Any:
+        """``_run_once``; a repeatable command whose reply never came is tried again after a pause."""
+        for wait in (*BUSY_WAITS_SEC, None):
+            try:
+                return self._run_once(args, timeout)
+            except StudioError as exc:
+                if exc.failure.code != "browser_busy" or wait is None or not self._repeatable(args):
+                    raise
+            self._sleep(wait)
+        raise AssertionError("unreachable")  # pragma: no cover
 
     def rebind(self, prefer: str = FLOW_HOST) -> str:
         """Bind to an open tab whose address contains ``prefer``, else the first page, else a new Flow tab."""
@@ -213,6 +238,11 @@ class AgentBrowser:
                 ErrorClass.RETRYABLE, "browser_tab_gone", "The browser tab the studio was using was closed.",
                 "The studio picks the open Flow tab and carries on.", {"kind": "retry_later", "after_sec": 0.0},
                 detail=f"{args[0]}: {reason}"))
+        if _NO_REPLY_RE.search(reason):
+            raise StudioError(StudioFailure(
+                ErrorClass.RETRYABLE, "browser_busy", "The browser helper was busy and did not answer.",
+                "The studio waits and tries again; if it keeps happening, close tabs you do not need in the studio Chrome.",
+                {"kind": "retry_later", "after_sec": 5.0}, detail=f"{args[0]}: {reason}"))
         if _UNREACHABLE_RE.search(reason):
             raise StudioError(StudioFailure(
                 ErrorClass.RETRYABLE, "browser_unreachable", "The studio Chrome is not answering.",

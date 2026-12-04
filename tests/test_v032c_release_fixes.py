@@ -246,3 +246,37 @@ def test_images_can_be_given_relative_to_the_project(tmp_path: Path, monkeypatch
     assert (project / "bible" / "plate_1.png").is_file()
     with pytest.raises(ValueError, match="outside project"):
         vault.import_image(project, "../outside.png", "bible/plate_2.png")  # never outside the project
+
+
+def test_a_control_flow_keeps_disabled_for_a_moment_is_clicked_once_it_is_enabled() -> None:
+    page = FakeFlow()
+    page.open_in = 0
+    misses = {"n": 2}
+    real = page._run_once
+
+    def disabled_twice(args: list[str], timeout: float | None) -> Any:
+        if args[0] == "click" and misses["n"]:
+            misses["n"] -= 1
+            raise StudioError(flow.StudioFailure(ErrorClass.INTERNAL, "browser_error", "m", "a",
+                                                 detail="click: Element '@e5' is disabled, so the click would not reach it"))
+        return real(args, timeout)
+
+    page._run_once = disabled_twice  # type: ignore[method-assign]
+    _adapter(page).click_named("mode_option", value="Video")
+    assert misses["n"] == 0
+
+
+def test_a_control_that_stays_disabled_fails_naming_it() -> None:
+    page = FakeFlow()
+    page.open_in = 0
+
+    def always_disabled(args: list[str], timeout: float | None) -> Any:
+        if args[0] == "click":
+            raise StudioError(flow.StudioFailure(ErrorClass.INTERNAL, "browser_error", "m", "a",
+                                                 detail="click: Element '@e5' is disabled"))
+        return FakeFlow._run_once(page, args, timeout)
+
+    page._run_once = always_disabled  # type: ignore[method-assign]
+    with pytest.raises(StudioError) as err:
+        _adapter(page).click_named("mode_option", value="Video")
+    assert "control: mode_option" in err.value.failure.detail

@@ -23,7 +23,7 @@ from antigravity_studio.browser.agent_browser import AgentBrowser, count_of, ref
 from antigravity_studio.browser.flow_cards import CARD_DOWNLOAD_ATTR, CardsMixin
 from antigravity_studio.browser.flow_edit import EditPageMixin
 from antigravity_studio.browser.flow_frames import FramesMixin, stage_by_content
-from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
+from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure, with_detail
 from antigravity_studio.hashing import (
     project_lock,
     read_json,
@@ -61,6 +61,7 @@ LAST_SUBMIT_FILE = "flow-last-submit.json"
 _NOT_CLICKABLE_RE = re.compile(
     r"not (?:visible|clickable|interactable|attached|enabled)|detached|disabled|hidden|zero (?:size|area)|no longer",
     re.IGNORECASE)
+_DISABLED_RE = re.compile(r"\bdisabled\b", re.IGNORECASE)
 _SUMMARY_SECONDS_RE = re.compile(r"(?<![\d.])(\d{1,2})\s?s(?:ec)?\b", re.IGNORECASE)
 QUALITIES = {"720p": "download_720p", "360p": "download_360p"}
 # Controls that are on screen as soon as a Flow project opens; the rest only appear after a clip exists.
@@ -293,8 +294,10 @@ class FlowAdapter(CardsMixin, FramesMixin, EditPageMixin):
                 self.browser.click(self.resolve(name, **fmt))
                 return
             except StudioError as err:
-                if err.failure.code != "browser_covered" or attempt == COVERED_TRIES:
-                    raise
+                # Live retest (4 Dec 2026): right after a project opens Flow keeps its controls disabled for a moment.
+                waiting = err.failure.code == "browser_covered" or _DISABLED_RE.search(err.failure.detail or "")
+                if not waiting or attempt == COVERED_TRIES:
+                    raise StudioError(with_detail(err.failure, f"control: {name}")) from err
                 self._sleep(COVERED_WAIT_SEC)
 
     def set_mode(self, mode: str = "Video") -> None:
