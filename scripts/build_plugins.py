@@ -238,10 +238,15 @@ def _generated_dirs() -> list[Path]:
     return [ROOT / base / sub for base in TARGETS for sub in ("skills", "agents", "commands")]
 
 
+def _lf(data: bytes) -> bytes:
+    """Git on Windows checks text files out with CRLF; compare content, not line endings."""
+    return data.replace(b"\r\n", b"\n")
+
+
 def stale() -> list[str]:
     want = expected()
     problems = [rel for rel, data in want.items()
-                if not (ROOT / rel).is_file() or (ROOT / rel).read_bytes() != data]
+                if not (ROOT / rel).is_file() or _lf((ROOT / rel).read_bytes()) != _lf(data)]
     for folder in _generated_dirs():
         if folder.is_dir():
             for path in folder.rglob("*"):
