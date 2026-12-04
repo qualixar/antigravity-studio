@@ -8,7 +8,7 @@ a system FFmpeg and ffprobe are used when present.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| Studio engine, CLI and MCP server (88 tools, FFmpeg bundled) | Yes | Yes | Yes |
+| Studio engine, CLI and MCP server (90 tools, FFmpeg bundled) | Yes | Yes | Yes |
 | Google Antigravity plugin (App, IDE, CLI) | Yes | Yes | Yes |
 | Claude Code, Cursor and any other MCP client | Yes | Yes | Yes |
 | Gemini app Local MCP connector | Yes, in Task mode | Not yet: the Windows app's Task mode has no Local MCP connector (December 2026) | No desktop app |

@@ -1,6 +1,6 @@
 # MCP tools and CLI reference
 
-The server exposes 88 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 65 production tools added in 0.3 and 0.3.2 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
+The server exposes 90 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 67 production tools added in 0.3 and 0.3.2 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
 `ok: false` (or `passed: false` for gates) and a human-readable `error` or `issues` list. Parameters below are
 generated from the server's own schemas. `project_dir` accepts `~`.
 
@@ -133,6 +133,8 @@ These tools run the Cast Lock pipeline, access lanes, Faceless mode and the cut 
 |---|---|---|
 | `studio_cut_rough` | `agstudio cut rough` | Assemble every verified clip in story order into the next rough cut (cuts/rough_vN.mp4). |
 | `studio_cut_director` | `agstudio cut director` | Make the director cut: choose clip order, trims (JSON {id: {in, out}}) and takes (JSON {id: take_id}). |
+| `studio_music_generate` | `agstudio music generate` | Make a song or score with Gemini's Create Music (Lyria) in the studio Chrome; the person presses Create unless auto-submit is on. |
+| `studio_music_download` | `agstudio music download` | Download the finished Gemini track and register it as the film's score (source gemini_lyria, licence note, SHA-256). |
 | `studio_score_register` | `agstudio score register` | Record a music file with its source, licence and SHA-256; the final cut refuses a score without them. |
 | `studio_cut_final` | `agstudio cut final` | Run the gates, then mix and write the final cut. Opt-in: luma_match (picture) and jl_cuts (J/L audio overlaps). |
 | `studio_review_page` | `agstudio review-page` | Write review/index.html: storyboard, takes, gate scores, cost and copy-paste approve/reshoot commands. |

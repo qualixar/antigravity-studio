@@ -15,7 +15,7 @@
   <a href="https://www.npmjs.com/package/@qualixar/antigravity-studio"><img alt="npm" src="https://img.shields.io/npm/v/@qualixar/antigravity-studio?color=F59E0B&label=npm"></a>
   <a href="https://github.com/qualixar/antigravity-studio/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/qualixar/antigravity-studio/ci.yml?label=tests"></a>
   <a href="https://github.com/qualixar/antigravity-studio/blob/main/LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-14151E"></a>
-  <img alt="88 MCP tools" src="https://img.shields.io/badge/MCP-88%20tools-2563EB">
+  <img alt="90 MCP tools" src="https://img.shields.io/badge/MCP-90%20tools-2563EB">
   <img alt="7 gates" src="https://img.shields.io/badge/reliability-7%20fail--closed%20gates-2E9E4F">
   <img alt="macOS Linux Windows" src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20Windows-supported-14151E">
 </p>
@@ -27,7 +27,7 @@
   <a href="#the-7-reliability-gates">7 gates</a> ·
   <a href="#movie-engine-agstudio-movie">Movie engine</a> ·
   <a href="#shorts--reels">Shorts</a> ·
-  <a href="#all-88-mcp-tools">All tools</a> ·
+  <a href="#all-90-mcp-tools">All tools</a> ·
   <a href="#see-it-work">Watch</a> ·
   <a href="https://github.com/qualixar/antigravity-studio/tree/main/docs">Docs</a> ·
   <a href="https://qualixar.com/products/antigravity-studio">Product page</a>
@@ -273,11 +273,11 @@ agstudio render-reel my-project --avatar avatar/take3.mp4 --top motion/explainer
   without audio is refused. Music is sidechain-ducked under the voice, then the mix is two-pass normalised to
   -13 LUFS with a -1 dBTP ceiling.
 
-<a id="all-88-mcp-tools"></a>
+<a id="all-90-mcp-tools"></a>
 
 ## MCP tools
 
-Every tool is also an `agstudio` command, and every command takes `--json` for scripts and agents. The full, generated list of commands and options is in [docs/cli.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md). The table below covers the 23 core tools; the 65 production tools added in 0.3 and 0.3.2 (Cast Lock, lanes, Faceless mode, takes, cuts) are listed by area in [docs/mcp-tools.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md).
+Every tool is also an `agstudio` command, and every command takes `--json` for scripts and agents. The full, generated list of commands and options is in [docs/cli.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md). The table below covers the 23 core tools; the 67 production tools added in 0.3 and 0.3.2 (Cast Lock, lanes, Faceless mode, takes, cuts) are listed by area in [docs/mcp-tools.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md).
 
 | Tool | CLI | Purpose |
 |---|---|---|

@@ -37,6 +37,15 @@ Everything here was found while making a real 18-shot film with 0.3.1.
   now carry a short, cleaned `detail`, and a transient error while filling in Flow is retried once (Generate
   itself is never pressed twice). The result card is found by scrolling Flow's list, and a failed card with
   Retry is reported at once.
+- **Music from Gemini, mixed under the fight.** `studio_music_generate` and `studio_music_download` make a track
+  with Gemini's Create Music (Lyria) in the studio Chrome and register it as the score. The movie mix now ducks
+  the music under impacts (5.5 dB for a hit, 7.5 dB for a boom, 25 ms attack, 180 ms release) and high-passes it
+  at 95 Hz during each impact, so slams and booms cut through; impacts come from `audio.impacts` in the
+  manifest and from detected transients. `--no-duck-impacts` keeps the old mix.
+- **Talking-avatar clips are checked for rushed speech.** Lint caps the spoken words at 14 for an 8-second clip
+  and 26 for 15 seconds (Flow's voice stutters or cuts the last sentence above that), and a word-level
+  recogniser checks every avatar take for repeated words, a cut-off ending and missing words. Without a
+  recogniser the take waits for a person to listen.
 - **Review page useful from the start.** A six-step progress bar, the cast, product, location and style plates
   with their approval state, take contact strips, and the conversation timeline.
 - **Prompt lint learned from the film.** Unnamed people (silhouette, crowd, stranger) on a one-character shot are
