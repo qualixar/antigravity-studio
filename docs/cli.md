@@ -67,7 +67,7 @@ agstudio movie init <project_dir> [--template] [--project-id] [--format] [--forc
 agstudio movie validate <project_dir>
 agstudio movie status <project_dir>
 agstudio movie cast-check <project_dir>
-agstudio movie mix <project_dir> [--format] [--output]
+agstudio movie mix <project_dir> [--format] [--output] [--duck-impacts/--no-duck-impacts]
 agstudio guide write --project-dir [--force/--no-force]
 agstudio asset approve --project-dir --kind [--ident]
 agstudio bible create --project-dir --text [--palette] [--lens] [--lighting] [--plates]
@@ -102,6 +102,8 @@ agstudio library use --project-dir --cid
 agstudio lint --project-dir
 agstudio location create --project-dir --lid --name --description [--landmarks] [--plates]
 agstudio models list [--refresh/--no-refresh] [--family]
+agstudio music download --project-dir [--score-id] [--gain-db] [--wait-sec]
+agstudio music generate --project-dir --prompt [--instrumental/--no-instrumental] [--length-sec] [--auto-submit/--no-auto-submit] [--background/--no-background]
 agstudio package youtube --project-dir --title [--description-lang]
 agstudio present --project-dir --stage --text [--files] [--question]
 agstudio product create --project-dir --pid --name [--logo-text-exact] [--brand-colors-hex] [--geometry-invariants] [--material-invariants] [--watch-box] [--turnaround-sheet] [--front] [--three-quarter] [--back] [--detail-macro] [--in-hand]
@@ -199,6 +201,8 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio lint` | `studio_lint_prompts` | Lint every shot's keyframe and video prompt exactly as it would be sent (no cost). |
 | `agstudio location create` | `studio_location_create` | Create or update a location with its description, landmarks and plate images. |
 | `agstudio models list` | `studio_models_list` | List the Gemini models your key can use (cached for a day; --refresh fetches again). |
+| `agstudio music download` | `studio_music_download` | Wait for the Gemini track, download it into audio/music/ and register it (source gemini_lyria, licence text, SHA-256). |
+| `agstudio music generate` | `studio_music_generate` | Fill Gemini's Create Music prompt (Lyria 3 Pro) in the studio Chrome. Assisted by default: you press Create. |
 | `agstudio package youtube` | `studio_package_youtube` | Build package/thumbnail.jpg (1280x720) and package/youtube.json (title, chapters, tags, placeholders). |
 | `agstudio present` | `studio_present` | Show an artifact or change to the person: returns chat_markdown to paste and logs it in the project. |
 | `agstudio product create` | `studio_product_create` | Create or update a product: exact logo text, colours, invariants, watch box and its reference views. |

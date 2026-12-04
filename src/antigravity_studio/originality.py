@@ -63,6 +63,7 @@ LICENSED_AUDIO_SOURCES = frozenset(
     {
         "flow_music",
         "lyria",
+        "gemini_lyria",
         "google_flow",
         "google_flow_native",
         "project_genie",
