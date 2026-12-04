@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from antigravity_studio import score
 from antigravity_studio.audio_mix import (
     encode_timeout,
     loudnorm_two_pass,
@@ -227,6 +228,10 @@ def movie_mix(
             error = (f"Music stem(s) {', '.join(lost_stems)} have a SHA-256 receipt but the file is gone. Restore the "
                      "file from your backup, then run the final cut again.")
         return {"ok": False, "error": error, "missing": [*missing, *lost_stems]}
+
+    blocked = score.provenance_error(project_dir, manifest)  # 0.3.2: no placeholder or unsourced music in a final
+    if blocked:
+        return {"ok": False, "error": blocked, "issues": score.score_findings(project_dir, manifest)["issues"]}
 
     work = project_dir / "exports" / "_movie"
     with project_lock(project_dir):

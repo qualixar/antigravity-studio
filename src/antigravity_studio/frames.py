@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import subprocess
 import tempfile
 from pathlib import Path
@@ -18,6 +19,8 @@ FRAME_TIMEOUT_SEC = 120
 LAST_FRAME_OFFSET_SEC = 0.08
 DEFAULT_FPS = 2.0
 DEFAULT_MAX_FRAMES = 12
+STRIP_TILE_WIDTH = 320
+STRIP_JPEG_QUALITY = "3"  # ffmpeg -q:v scale: 2 (best) to 31
 
 
 class FrameExtractionError(RuntimeError):
@@ -43,6 +46,11 @@ def _duration(video: Path) -> float:
     if not info.get("ok") or not info.get("has_video"):
         raise FrameExtractionError(f"cannot read video {video.name}: {info.get('error', 'no video stream')}")
     return float(info.get("duration_sec") or 0.0)
+
+
+def clip_duration(video: Path | str) -> float:
+    """The clip's length in seconds. Raises FrameExtractionError when it cannot be read as video."""
+    return _duration(Path(video))
 
 
 def _load(path: Path) -> Image.Image:
@@ -101,3 +109,81 @@ def extract_last_frame(video: Path | str, out_png: Path | str) -> dict[str, Any]
     if not _grab(path, t_sec, out) and not _grab(path, t_sec, out, from_end=True):
         raise FrameExtractionError(f"could not extract last frame of {path.name}")
     return {"path": str(out), "sha256": sha256_file(out), "t_sec": t_sec}
+
+
+def frames_at(video: Path | str, times: list[float]) -> list[tuple[float, Image.Image]]:
+    """Decode one frame at each time. A time that yields nothing is skipped; none at all raises.
+
+    The last time falls back to a seek from the end, because a seek a hair past the final frame returns nothing.
+    """
+    path = Path(video)
+    found: list[tuple[float, Image.Image]] = []
+    with tempfile.TemporaryDirectory(prefix="agstudio_frames_at_") as tmp:
+        for index, t_sec in enumerate(times):
+            out = Path(tmp) / f"f_{index:03d}.png"
+            ok = _grab(path, t_sec, out) or (index == len(times) - 1 and _grab(path, t_sec, out, from_end=True))
+            if ok:
+                found.append((t_sec, _load(out)))
+    if not found:
+        raise FrameExtractionError(f"no frames could be taken from {path.name} at {times}")
+    return found
+
+
+@functools.lru_cache(maxsize=1)
+def _filter_names() -> frozenset[str]:
+    exe = ffmpeg_exe()
+    if not exe:
+        return frozenset()
+    try:
+        res = subprocess.run([exe, "-hide_banner", "-filters"], capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", check=False, timeout=FRAME_TIMEOUT_SEC)
+    except (subprocess.TimeoutExpired, OSError):
+        return frozenset()
+    return frozenset(parts[1] for line in res.stdout.splitlines() if len(parts := line.split()) > 2)
+
+
+def _has_filter(name: str) -> bool:
+    return name in _filter_names()
+
+
+def _strip_graph(count: int, tile: tuple[int, int], labels: list[str] | None) -> str:
+    """One scaled (and optionally labelled) tile per input, then a single horizontal row."""
+    width, height = tile
+    parts = []
+    for i in range(count):
+        chain = (f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1")
+        if labels:
+            chain += (f",drawtext=text='{labels[i]}':x=6:y=6:fontsize=14:fontcolor=white:"
+                      "box=1:boxcolor=black@0.6:boxborderw=3")
+        parts.append(f"{chain}[t{i}]")
+    row = "".join(f"[t{i}]" for i in range(count))
+    return ";".join(parts) + (f";{row}hstack=inputs={count}[strip]" if count > 1 else ";[t0]null[strip]")
+
+
+def contact_strip(pairs: list[tuple[float, Image.Image]], out_path: Path | str, tile_w: int = STRIP_TILE_WIDTH,
+                  ) -> dict[str, Any]:
+    """One JPEG row of N tiles, in time order. Timestamps are burned in when ffmpeg has ``drawtext``."""
+    if not pairs:
+        raise ValueError("a contact strip needs at least one frame")
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    first = pairs[0][1]
+    tile = (tile_w, max(2, round(tile_w * first.height / first.width / 2) * 2))
+    labels = [f"{t:.2f} s" for t, _ in pairs]
+    attempts = ([labels] if _has_filter("drawtext") else []) + [None]
+    with tempfile.TemporaryDirectory(prefix="agstudio_strip_") as tmp:
+        inputs: list[str] = []
+        for index, (_, image) in enumerate(pairs):
+            src = Path(tmp) / f"s_{index:03d}.png"
+            image.save(src)
+            inputs += ["-i", str(src)]
+        error = ""
+        for used in attempts:
+            graph = _strip_graph(len(pairs), tile, used)
+            res = _run_ffmpeg([*inputs, "-filter_complex", graph, "-map", "[strip]", "-frames:v", "1",
+                               "-q:v", STRIP_JPEG_QUALITY, str(out)])
+            if res.returncode == 0 and out.is_file() and out.stat().st_size > 0:
+                return {"path": str(out), "labelled": used is not None, "tiles": len(pairs)}
+            error = res.stderr.strip()[-200:]
+    raise FrameExtractionError(f"could not write the contact strip: {error}")

@@ -288,7 +288,8 @@ def test_router_invalid_and_faceless_paths(tmp_path: Path) -> None:
     assert ok["ok"] and "next_step" in ok  # faceless beats are stills with motion: no cast drift gate
     assert summarize_status(project)["kind"] == "faceless"
     gates = run_all_gates(project)
-    assert [g["passed"] for g in gates["gates"]] == [True, True, True, False] and not gates["overall_pass"]
+    # schema, clips, copyright, score provenance (0.3.2; "score: none" passes), then the missing final cut
+    assert [g["passed"] for g in gates["gates"]] == [True, True, True, True, False] and not gates["overall_pass"]
     assert cuts.make_final(project)["ok"]
     assert run_all_gates(project)["overall_pass"]
     (project / "faceless.manifest.json").write_text("{broken")

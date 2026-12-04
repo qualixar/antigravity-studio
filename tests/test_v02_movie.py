@@ -41,7 +41,7 @@ def _mini_manifest(fmt: str = "long") -> dict[str, Any]:
     return m
 
 
-def _build_project(root: Path, fmt: str = "long") -> dict[str, Any]:
+def _build_project(root: Path, fmt: str = "long", *, register_music: bool = True) -> dict[str, Any]:
     m = _mini_manifest(fmt)
     write_json_atomic(root / "movie.manifest.json", m)
     make_textured_png(root / "cast" / "rudra_master.png", "#1C1A1E", "#D4A359")
@@ -54,6 +54,9 @@ def _build_project(root: Path, fmt: str = "long") -> dict[str, Any]:
         assert record_receipt(root, artifact_id=shot["id"], stage="shot", tool="google_flow", model="omni-flash",
                               rel_file_path=shot["output_path"])["ok"]
     make_wav(root / "audio" / "rudra_theme.wav", duration=3.0, gain_db=-12.0, freq=110)
+    if register_music:  # 0.3.2: a music file in the mix needs its SHA-256 receipt (see score.register_score)
+        assert record_receipt(root, artifact_id="music_rudra_theme", stage="score", tool="flow_music",
+                              model="flow-music", rel_file_path="audio/rudra_theme.wav")["ok"]
     make_wav(root / "dialogue" / "kavya_line.wav", duration=1.0, gain_db=-14.0, freq=520)
     make_wav(root / "sfx" / "valve.wav", duration=0.6, gain_db=-10.0, freq=900)
     return m

@@ -173,6 +173,18 @@ def _final_cut_gate(project_dir: Path, kind: str) -> dict[str, Any]:
                  ["no final cut yet (or it changed since it was made): run agstudio cut final"])
 
 
+def _score_gate(project_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    """Gate 9: music needs a source, a licence and a SHA-256 that still matches; no music at all is fine."""
+    from antigravity_studio import score
+
+    found = score.score_findings(project_dir, manifest)
+    summary = {"none": "score: none (this film has no music)",
+               "ok": f"score: ok ({len(found['entries'])} music file(s) with source, licence and SHA-256)",
+               "fail": "The score lacks provenance (source, licence and SHA-256) or is a placeholder."}[found["status"]]
+    gate = _gate("gate_9_score_provenance", "Music has provenance", found["status"] != "fail", summary, found["issues"])
+    return {**gate, "metrics": {"score": found["status"], "entries": found["entries"]}}
+
+
 def verify_all(project_dir: Path, master_rel: str = "exports/master.mp4", *, require_final_cut: bool = True,
                **_: Any) -> dict[str, Any]:
     """Gates for movie/faceless projects: manifest, receipts, (movie) cast drift, copyright, final cut. Fail-closed.
@@ -197,6 +209,7 @@ def verify_all(project_dir: Path, master_rel: str = "exports/master.mp4", *, req
     law = verify_copyright(project_dir)
     gates.append(_gate("gate_7_copyright_originality", "Copyright and originality", bool(law["passed"]),
                        str(law["summary"]), list(law["issues"])))
+    gates.append(_score_gate(project_dir, manifest))
     if require_final_cut:
         gates.append(_final_cut_gate(project_dir, kind))
     return {"ok": True, "overall_pass": all(g["passed"] for g in gates), "kind": kind, "gates": gates,

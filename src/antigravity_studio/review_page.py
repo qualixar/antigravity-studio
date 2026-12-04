@@ -7,13 +7,10 @@ server and no script: the buttons of an older design are plain text commands you
 
 from __future__ import annotations
 
-import base64
-import html
-import io
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import budget
+from antigravity_studio import budget, review_sections
 from antigravity_studio.hashing import utc_now_iso
 from antigravity_studio.project_view import (
     judgements_of,
@@ -27,10 +24,11 @@ from antigravity_studio.project_view import (
     shell_quote,
     shots_of,
 )
+from antigravity_studio.review_sections import esc as _e
+from antigravity_studio.review_sections import thumb_uri as _thumb_uri
 from antigravity_studio.tool_registry import studio_tool
 
 REVIEW_REL = "review/index.html"
-THUMB_PX = 360
 DIMENSIONS = ("face", "wardrobe", "product", "location", "style")
 _STYLE = (
     "body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:24px;background:#f6f4ef;color:#1d1d1f}"
@@ -44,26 +42,8 @@ _STYLE = (
     "code{display:block;background:#1d1d1f;color:#f1f1f1;padding:6px 8px;border-radius:4px;"
     "margin:4px 0;user-select:all;overflow-x:auto;white-space:pre}"
     ".PASS{color:#1a7f37}.FAIL{color:#b3261e}.LOOK,.UNSCORABLE{color:#9a6700}"
+    + review_sections.STYLE
 )
-
-
-def _e(value: Any) -> str:
-    return html.escape("" if value is None else str(value), quote=True)
-
-
-def _thumb_uri(path: Path) -> str | None:
-    """A small base64 JPEG so the page needs no other file. None when the image cannot be read."""
-    try:
-        from PIL import Image
-
-        with Image.open(path) as img:
-            img = img.convert("RGB")
-            img.thumbnail((THUMB_PX, THUMB_PX))
-            buffer = io.BytesIO()
-            img.save(buffer, "JPEG", quality=80)
-    except Exception:  # noqa: BLE001 - a broken image must not stop the page; the card shows a placeholder
-        return None
-    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def _cmd(project: str, template: str, **names: str) -> str:
@@ -89,7 +69,7 @@ def _judgement_rows(items: list[dict[str, Any]]) -> str:
             + "".join(rows) + "</table>")
 
 
-def _takes_table(shot: dict[str, Any], project: str, shot_id: str) -> str:
+def _takes_table(project_dir: Path, shot: dict[str, Any], project: str, shot_id: str) -> str:
     takes = [t for t in (shot.get("takes") or []) if isinstance(t, dict)]
     if not takes:
         return "<p class=\"meta\">No takes yet.</p>"
@@ -97,7 +77,8 @@ def _takes_table(shot: dict[str, Any], project: str, shot_id: str) -> str:
     for take in takes:
         gates = judgements_of(take)
         gate_text = ", ".join(
-            f"{g.get('dimension', '?')}: {g.get('status', '?')} ({_score(g.get('score'))})" for g in gates
+            f"{g.get('dimension', '?')}: {g.get('status') or g.get('verdict') or '?'} ({_score(g.get('score'))})"
+            for g in gates
         ) or "no gate results yet"
         take_id = str(take.get("id", ""))
         choose = _cmd(project, "agstudio take choose --project-dir {project} --shot-id {shot} --take-id {take}",
@@ -107,8 +88,9 @@ def _takes_table(shot: dict[str, Any], project: str, shot_id: str) -> str:
             f"<td>{_e(take.get('lane', ''))} {_e(take.get('model', ''))}</td>"
             f"<td>{_e(take.get('path', ''))}</td><td>{_e(gate_text)}</td><td><code>{_e(choose)}</code></td></tr>"
         )
+    evidence = "".join(review_sections.take_evidence_html(project_dir, shot_id, t) for t in takes)
     return ("<table><tr><th>Take</th><th>Lane / model</th><th>File</th><th>Gates</th><th>Pick this take</th></tr>"
-            + "".join(rows) + "</table>")
+            + "".join(rows) + "</table>" + evidence)
 
 
 def _judgements_for(project_dir: Path, shot: dict[str, Any]) -> list[dict[str, Any]]:
@@ -150,7 +132,7 @@ def _shot_section(project_dir: Path, shot: dict[str, Any]) -> str:
         f"<section id=\"shot-{_e(shot_id)}\"><h2>Shot {_e(shot_id)}</h2>"
         f"<p class=\"meta\">{_e(shot.get('duration_sec', ''))} s. {_e(prompt) if prompt else ''}</p>"
         + _judgement_rows(_judgements_for(project_dir, shot))
-        + _takes_table(shot, project, shot_id)
+        + _takes_table(project_dir, shot, project, shot_id)
         + f"<p>Approve the keyframe:</p><code>{_e(approve)}</code>"
         + f"<p>Reshoot this shot only:</p><code>{_e(reshoot)}</code></section>"
     )
@@ -176,7 +158,11 @@ def build_html(project_dir: Path, manifest_name: str, manifest: dict[str, Any]) 
         f"<p class=\"meta\">Built {_e(utc_now_iso())} from {_e(manifest_name)}. {_e(_cost_line(project_dir))}</p>"
         "<p>Look at each shot, then copy the command you want and run it in a terminal "
         "(or give it to your AI agent). This page is a snapshot: run review-page again to refresh it.</p>"
-        f"<h2>Storyboard</h2><div class=\"grid\">{cards}</div>{sections}</body></html>\n"
+        + review_sections.pipeline_html(project_dir)
+        + review_sections.assets_html(project_dir, manifest)
+        + f"<section id=\"shots\"><h2>Storyboard</h2><div class=\"grid\">{cards}</div>{sections}</section>"
+        + review_sections.conversation_html(project_dir)
+        + "</body></html>\n"
     )
 
 
