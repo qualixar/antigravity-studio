@@ -56,6 +56,13 @@ Everything here was found while making a real 18-shot film with 0.3.1.
 ### Fixed
 - **Two characters on one keyframe no longer fail lint** with "6 character refs exceed the cap of 4": each
   character sends at most two views, and lint counts exactly what is sent.
+- **Flow clip length is checked before Generate.** The studio reads Flow's Length control back (and the settings
+  summary) and refuses to submit when it does not show the length the shot needs, so a 15-second script is never
+  sent as an 8-second clip. The length now comes from the shot when it is not given.
+- **Clearing an empty Flow prompt no longer fails a download.**
+- **Downloads work when Flow hides the grid's Download buttons.** The studio hovers the card, then falls back to
+  the clip's edit page and picks the 720p original; a 4K or upscaled option is never chosen.
+- **Talking-avatar prompts over the word budget are refused before any Lane K or Flow spend.**
 - **Three or more characters** that exceed the image model's reference limit are combined into one cast sheet
   (`refs/composites/<shot>_cast.png`) instead of dropping a character.
 

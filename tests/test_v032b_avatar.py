@@ -383,3 +383,18 @@ def test_lane_k_refuses_an_over_budget_avatar_shot_before_spending() -> None:
     with pytest.raises(StudioError) as err:
         shots._lint_video({}, shot, prompt, "unknown-model", {})
     assert "Flow's voice rushes" in str(err.value.failure.detail) or "30 spoken words" in str(err.value.failure.detail)
+
+
+def test_flow_refuses_an_over_budget_avatar_prompt_before_opening_chrome(tmp_path, monkeypatch) -> None:
+    """--flow-assets "Me Avatar" marks a talking clip; 30 words in 8 s must stop before the browser opens."""
+    from antigravity_studio.browser import tools as btools
+    from antigravity_studio.errors import StudioError
+
+    words = " ".join(["word"] * 30)
+    text = f'A man at a desk says "{words}" to camera. Avoid: text.'
+    monkeypatch.setattr(btools, "_shot_prompt", lambda root, sid: (text, {"id": sid, "duration_sec": 8}))
+    monkeypatch.setattr(btools.vault, "load_manifest", lambda root: {})
+    with pytest.raises(StudioError) as err:
+        btools._preflight(tmp_path, "s1", auto_submit=False, aspect="9:16", reference_mode="ingredients",
+                          selectors={}, duration_sec=8, avatar=True)
+    assert "30 spoken words" in err.value.failure.message

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from antigravity_studio import downloads, lanes, shots, vault
+from antigravity_studio import downloads, lanes, prompt_lint_rules, shots, vault
 from antigravity_studio.browser import chrome
 from antigravity_studio.browser.agent_browser import AgentBrowser, resolve_binary
 from antigravity_studio.browser.flow import (
@@ -233,15 +233,18 @@ def _flow_length(shot: dict[str, Any], requested: int | None, selectors: dict[st
 
 
 def _preflight(root: Path, shot_id: str, *, auto_submit: bool, aspect: str | None, reference_mode: str,
-               selectors: dict[str, Any], duration_sec: int | None = None) -> _Job:
+               selectors: dict[str, Any], duration_sec: int | None = None, avatar: bool = False) -> _Job:
     """Every check that needs no browser: prompt, lint, lane mode, clip length, reference plan and the files to send."""
     text, shot = _shot_prompt(root, shot_id)
     seconds, seconds_source = _flow_length(shot, duration_sec, selectors)
     manifest = vault.load_manifest(root)
     aspect = aspect or project_aspect(manifest)
     verdict = lint_prompt(text, shot_kind=shot_kind_of(shot), forbidden_terms=manifest_forbidden_terms(manifest))
-    if not verdict.ok:
-        raise _fix("prompt_lint_failed", f"The prompt for {shot_id} failed the lint: {'; '.join(verdict.errors)}",
+    errors = list(verdict.errors)
+    if avatar or prompt_lint_rules.is_avatar_shot(shot):  # Flow's voice stutters past the word budget
+        errors += prompt_lint_rules.spoken_word_budget(text, seconds, prompt_lint_rules.explicit_lines(shot))
+    if errors:
+        raise _fix("prompt_lint_failed", f"The prompt for {shot_id} failed the lint: {'; '.join(errors)}",
                    "Fix the prompt (it must be self-contained and end with an Avoid: line), then run again.")
     if auto_submit and lanes.load_config().lane_f_mode != "auto_submit":
         raise _fix("auto_submit_off", "auto_submit was asked for, but Lane F is in assisted mode.",
@@ -319,7 +322,7 @@ def studio_flow_generate(
     selectors = load_selectors()
     FlowAdapter(None, selectors).require_captured()  # type: ignore[arg-type]
     job = _preflight(root, shot_id, auto_submit=auto_submit, aspect=aspect, reference_mode=reference_mode,
-                     selectors=selectors, duration_sec=duration_sec)
+                     selectors=selectors, duration_sec=duration_sec, avatar=bool(flow_assets))
     flow = _open_flow(root, selectors, auto_submit=auto_submit, background=background)
     assets = list(flow_assets or [])
     (left, _baseline), attempts = _attempt(lambda: _prepare(
@@ -440,7 +443,7 @@ class _WaveOpts:
 def _submit_one(flow: FlowAdapter, root: Path, shot_id: str, opts: _WaveOpts) -> tuple[_Job, int, int]:
     """Check, fill and press Generate for one shot. Returns (job, baseline, attempts)."""
     job = _preflight(root, shot_id, auto_submit=True, aspect=opts.aspect, reference_mode=opts.reference_mode,
-                     selectors=opts.selectors, duration_sec=opts.duration_sec)
+                     selectors=opts.selectors, duration_sec=opts.duration_sec, avatar=bool(opts.flow_assets))
     (_left, baseline), attempts = _attempt(lambda: _prepare(
         flow, root, job, model=opts.model, flow_assets=opts.flow_assets, auto_submit=True))
     flow.submit(auto_submit=True)

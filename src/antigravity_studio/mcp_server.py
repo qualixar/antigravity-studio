@@ -11,6 +11,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from antigravity_studio.conversation import CONVERSATION_RULE
 from antigravity_studio.doctor import run_doctor
 from antigravity_studio.downloads import watch_downloads
 from antigravity_studio.export import export_desktop
@@ -33,7 +34,6 @@ from antigravity_studio.state import (
     set_execution_mode,
     summarize_status,
 )
-from antigravity_studio.conversation import CONVERSATION_RULE
 from antigravity_studio.tool_registry import register_mcp
 
 mcp = MCPServer(
