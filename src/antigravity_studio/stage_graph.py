@@ -12,20 +12,22 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from antigravity_studio import scene_breakdown
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.hashing import utc_now_iso
 from antigravity_studio.tool_registry import studio_tool
 
 NODES: tuple[str, ...] = (
-    "story", "beat_sheet", "cast", "bible", "keyframes", "storyboard_approval", "animation", "voice",
-    "rough_cut", "director_cut", "final_cut", "export",
+    "story", "beat_sheet", "cast", "bible", "scene_breakdown", "keyframes", "storyboard_approval", "animation",
+    "voice", "rough_cut", "director_cut", "final_cut", "export",
 )
 DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "story": (),
     "beat_sheet": ("story",),
     "cast": ("beat_sheet",),
     "bible": ("beat_sheet",),
-    "keyframes": ("cast", "bible"),
+    "scene_breakdown": ("beat_sheet",),
+    "keyframes": ("cast", "bible", "scene_breakdown"),
     "storyboard_approval": ("keyframes",),
     "animation": ("storyboard_approval",),
     "voice": ("beat_sheet",),
@@ -38,7 +40,7 @@ STATES = ("todo", "running", "needs_approval", "approved", "failed", "stale")
 MODES = ("director", "producer", "auto")
 APPROVAL_NODES: dict[str, frozenset[str]] = {
     "director": frozenset(NODES),
-    "producer": frozenset({"cast", "storyboard_approval", "final_cut"}),
+    "producer": frozenset({"cast", "scene_breakdown", "storyboard_approval", "final_cut"}),
     "auto": frozenset(),
 }
 _DOING = {
@@ -46,6 +48,8 @@ _DOING = {
     "beat_sheet": "Break the story into beats with narration or dialogue",
     "cast": "Create the cast (studio_cast_create) and approve each character",
     "bible": "Create the style bible (studio_bible_create)",
+    "scene_breakdown": "Write each scene's action and camera coverage with the person (studio_scene_breakdown "
+                       "with write_template=true gives a skeleton) before any keyframes",
     "keyframes": "Generate and record the start and end keyframes for every shot",
     "storyboard_approval": "Show the storyboard to the human",
     "animation": "Animate the shots (Ken Burns for normal beats, image-to-video for hero beats)",
@@ -76,6 +80,7 @@ def work_done(manifest: dict[str, Any]) -> dict[str, bool]:
         "beat_sheet": bool(items) and all(str(x.get("prompt") or x.get("narration") or "").strip() for x in items),
         "cast": (bool(chars) and all(c.get("approved") for c in chars)) or (faceless and not chars),
         "bible": bool((vault_data.get("style_bible") or {}).get("approved")),
+        "scene_breakdown": scene_breakdown.is_complete(manifest) or scene_breakdown.is_legacy(manifest),
         "keyframes": bool(items) and all(start for start, _ in keyframes),
         "storyboard_approval": bool(items) and all(status == "approved" for _, status in keyframes),
         "animation": bool(items) and all(chosen),
@@ -213,15 +218,18 @@ def observe(project_dir: Path) -> dict[str, dict[str, Any]]:
     graph = load_graph(project_dir)
     mode, out = graph["mode"], dict(graph["nodes"])
     try:
-        done = work_done(vault.load_manifest(Path(project_dir).expanduser()))
+        manifest = vault.load_manifest(Path(project_dir).expanduser())
     except (FileNotFoundError, ValueError):
         return out
+    done = work_done(manifest)
+    legacy = scene_breakdown.is_legacy(manifest)  # keyframes made before the stage existed: never block them
     for node in NODES:
         ready = all(out[d]["state"] == "approved" for d in DEPENDS_ON[node])
         if out[node]["state"] == "needs_approval" and not requires_approval(mode, node):
             out[node] = {**out[node], "state": "approved"}  # the mode changed: no human needed any more
         elif ready and done.get(node) and out[node]["state"] in ("todo", "failed"):  # stale: redo, never auto
-            human_act = node == "storyboard_approval"  # `storyboard approve` already was the human approval
+            # `storyboard approve` already was the human approval; an old project has no breakdown to approve
+            human_act = node == "storyboard_approval" or (node == "scene_breakdown" and legacy)
             state = "needs_approval" if requires_approval(mode, node) and not human_act else "approved"
             out[node] = {**out[node], "state": state}
     return out
@@ -229,6 +237,8 @@ def observe(project_dir: Path) -> dict[str, dict[str, Any]]:
 
 _VAULT_FACT = {"cast": "approve every character with cast approve first",
                "bible": "approve the style bible with asset approve --kind bible first",
+               "scene_breakdown": "finish the scene breakdown with scene breakdown first (every shot covered, "
+                                  "three different angles in any scene with two or more characters)",
                "storyboard_approval": "approve the keyframes with storyboard approve first"}
 
 

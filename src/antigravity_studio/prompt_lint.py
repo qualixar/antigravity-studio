@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from antigravity_studio import prompt_lint_rules as rules
 from antigravity_studio.model_caps import MODEL_CAPS, check_refs
 
 SHOT_KINDS = ("generic", "avatar")
@@ -63,6 +64,23 @@ def manifest_forbidden_terms(manifest: dict[str, Any]) -> tuple[str, ...]:
     return tuple(found)
 
 
+def manifest_allowed_elements(manifest: dict[str, Any]) -> tuple[str, ...]:
+    """Words the style bible explicitly allows in prompts (``asset_vault.style_bible.allowed_elements``)."""
+    vault = manifest.get("asset_vault") if isinstance(manifest, dict) else None
+    bible = vault.get("style_bible") if isinstance(vault, dict) else None
+    raw = bible.get("allowed_elements") if isinstance(bible, dict) else None
+    return tuple(str(w) for w in raw if str(w).strip()) if isinstance(raw, (list, tuple)) else ()
+
+
+def shot_characters(shot: dict[str, Any]) -> list[str] | None:
+    """The shot's character ids (``characters``, else ``cast_refs``); None when the shot lists neither."""
+    for key in ("characters", "cast_refs"):
+        raw = shot.get(key) if isinstance(shot, dict) else None
+        if isinstance(raw, list):
+            return [str(c) for c in raw]
+    return None
+
+
 def shot_kind_of(shot: dict[str, Any]) -> str:
     """The shot's ``shot_kind`` ("avatar" turns on the avatar rules); "generic" when absent."""
     kind = shot.get("shot_kind") if isinstance(shot, dict) else None
@@ -76,8 +94,17 @@ def lint_prompt(
     model_id: str | None = None,
     ref_counts: dict[str, Any] | None = None,
     forbidden_terms: tuple[str, ...] | list[str] = (),
+    characters: list[str] | None = None,
+    allowed_elements: tuple[str, ...] | list[str] = (),
+    speech_mode: str | None = None,
+    check_speech: bool = False,
 ) -> LintResult:
-    """Lint one prompt. ref_counts is {"characters": {name: n}, "objects": int, "styles": int}."""
+    """Lint one prompt. ref_counts is {"characters": {name: n}, "objects": int, "styles": int}.
+
+    ``characters`` (the shot's cast ids) turns on the unreferenced-figure rule, ``allowed_elements`` is the
+    style bible's list of words the particle rule lets through, and ``check_speech`` turns on the
+    speech_mode rule (video prompts only: a keyframe is a still).
+    """
     errors: list[str] = []
     warnings: list[str] = []
     if shot_kind not in SHOT_KINDS:
@@ -89,6 +116,14 @@ def lint_prompt(
         text, NOT_SELF_CONTAINED_TERMS, "'{term}': prompts must be self-contained, restate the continuity block")
     if not _AVOID_RE.search(text):
         errors.append("missing 'Avoid:' line")
+    errors += rules.ip_name_anywhere(text)
+    fig_errors, fig_warnings = rules.unreferenced_figure(text, characters)
+    errors += fig_errors
+    warnings += [*fig_warnings, *rules.decorative_particles(text, tuple(allowed_elements))]
+    if check_speech:
+        speech_errors, speech_warnings = rules.speech_mode_issues(text, speech_mode)
+        errors += speech_errors
+        warnings += speech_warnings
     if ref_counts is not None:
         if model_id is None:
             warnings.append("ref_counts given without model_id; reference caps not checked")
@@ -127,6 +162,7 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
         return _gate(False, "No shots[] to lint.", {"shots_checked": 0, "shots_failed": 0},
                      ["manifest has no shots[] list"])
     forbidden = manifest_forbidden_terms(manifest)
+    allowed = manifest_allowed_elements(manifest)
     issues: list[str] = []
     warnings: list[str] = []
     checked = failed = 0
@@ -149,6 +185,10 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
             model_id=model,
             ref_counts=_shot_ref_counts(shot) if model else None,
             forbidden_terms=forbidden,
+            characters=shot_characters(shot),
+            allowed_elements=allowed,
+            speech_mode=shot.get("speech_mode"),
+            check_speech=True,
         )
         warnings += [f"{sid}: {w}" for w in res.warnings]
         if not res.ok:

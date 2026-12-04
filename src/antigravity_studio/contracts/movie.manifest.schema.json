@@ -118,6 +118,13 @@
             },
             "approved": {
               "type": "boolean"
+            },
+            "allowed_elements": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         },
@@ -627,6 +634,48 @@
           },
           "summary": {
             "type": "string"
+          },
+          "action_beats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "shot_id",
+                "angle"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "shot_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "angle": {
+                  "type": "string",
+                  "enum": [
+                    "wide",
+                    "worms_eye",
+                    "ankle_tracking",
+                    "over_the_shoulder",
+                    "close_up_50mm",
+                    "behind_reveal",
+                    "insert",
+                    "pov",
+                    "medium"
+                  ]
+                },
+                "lens": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -905,6 +954,13 @@
                   "type": "string"
                 }
               }
+            ]
+          },
+          "speech_mode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "dialogue"
             ]
           }
         }
