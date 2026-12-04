@@ -164,7 +164,7 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio movie status` | `studio_movie_status` | Show verified shots, missing refs and the next action. |
 | `agstudio movie cast-check` | `studio_movie_cast_check` | Gate 2: per-character drift strips across all shots. |
 | `agstudio movie mix` | `studio_movie_mix` | Stitch shots + dialogue + SFX + ducked music + visual tail, master loudness. |
-| `agstudio guide write` | `studio_agent_guide` | Write AGENTS.md, CLAUDE.md and GEMINI.md into a project so any agent runs it in conversation mode. |
+| `agstudio guide write` | `studio_agent_guide` | Write AGENTS.md, CLAUDE.md, GEMINI.md and an Antigravity rule into a project so any agent runs it in conversation mode. |
 | `agstudio asset approve` | `studio_asset_approve` | Approve a product, location or the style bible (kind: product \| location \| bible) after its images verify. |
 | `agstudio bible create` | `studio_bible_create` | Write the style bible: look text, hex palette, lens, lighting and reference plates. |
 | `agstudio browser selftest` | `studio_browser_selftest` | Check that every Flow control the studio relies on still exists on the live page; says so plainly if not captured yet. |
