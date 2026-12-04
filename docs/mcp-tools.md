@@ -105,6 +105,7 @@ These tools run the Cast Lock pipeline, access lanes, Faceless mode and the cut 
 |---|---|---|
 | `studio_flow_generate` | `agstudio flow generate` | Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate. |
 | `studio_flow_download` | `agstudio flow download` | Download the finished Flow clip (720p original, or 360p draft; never the 4K upscale) and verify it into the project. |
+| `studio_flow_wave` | `agstudio flow wave` | Make many shots in Flow, a few at a time: submit a wave of shots spaced apart, wait once, download each clip. |
 
 ### Stages and automation
 

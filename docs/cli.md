@@ -87,7 +87,8 @@ agstudio export preset --project-dir --input --preset [--out] [--blur-pad/--no-b
 agstudio bridge --project-dir --shot-id
 agstudio faceless init --project-dir --title [--beats-json] [--n-beats] [--hero-i2v-budget]
 agstudio flow download --project-dir --shot-id [--quality]
-agstudio flow generate --project-dir --shot-id [--auto-submit/--no-auto-submit] [--flow-assets] [--model] [--duration-sec] [--aspect]
+agstudio flow generate --project-dir --shot-id [--auto-submit/--no-auto-submit] [--flow-assets] [--model] [--duration-sec] [--aspect] [--reference-mode] [--background/--no-background]
+agstudio flow wave --project-dir [--shot-ids] [--wave-size] [--spacing-sec] [--model] [--duration-sec] [--aspect] [--reference-mode] [--quality] [--flow-assets]
 agstudio identity calibrate --project-dir --positives-dir --negatives-dir
 agstudio identity check --project-dir --path --expected
 agstudio keyframe register --project-dir --shot-id --path
@@ -178,6 +179,7 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio faceless init` | `studio_faceless_init` | Start a faceless video: write faceless.manifest.json with narrated beats, motion presets and hero flags. |
 | `agstudio flow download` | `studio_flow_download` | Download the finished Flow clip (720p original, or 360p draft; never the 4K upscale) and verify it into the project. |
 | `agstudio flow generate` | `studio_flow_generate` | Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate. |
+| `agstudio flow wave` | `studio_flow_wave` | Make many shots in Flow, a few at a time: submit a wave of shots spaced apart, wait once, download each clip. |
 | `agstudio identity calibrate` | `studio_identity_calibrate` | Calibrate the face threshold from photos: positives/<character>/*.png, negatives/<claimed>/*.png. |
 | `agstudio identity check` | `studio_identity_check` | Check that an image or video shows the expected characters (face match against their anchors). |
 | `agstudio keyframe register` | `studio_keyframe_register` | Record a keyframe image that came back from Flow or intake as this shot's candidate. |

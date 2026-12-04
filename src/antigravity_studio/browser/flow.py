@@ -20,11 +20,12 @@ from pathlib import Path
 from typing import Any
 
 from antigravity_studio.browser.agent_browser import AgentBrowser, count_of, ref_of
+from antigravity_studio.browser.flow_cards import CARD_DOWNLOAD_ATTR, CardsMixin
+from antigravity_studio.browser.flow_frames import FramesMixin, stage_by_content
 from antigravity_studio.errors import ErrorClass, StudioError, StudioFailure
 from antigravity_studio.hashing import (
     project_lock,
     read_json,
-    sha256_file,
     utc_now_iso,
     write_json_atomic,
 )
@@ -44,7 +45,6 @@ DOWNLOAD_CLICK_TRIES = 3
 UPLOAD_READY_SEC = 30.0
 UPLOAD_POLL_SEC = 1.0
 CAPTURED_FILE_ATTR = "data-agstudio-captured-file"
-CARD_DOWNLOAD_ATTR = "data-agstudio-download"
 VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 COVERED_WAIT_SEC = 0.7
 NEW_PROJECT_WAIT_SEC = 12.0
@@ -86,15 +86,21 @@ def selectors_status(data: dict[str, Any]) -> dict[str, Any]:
     return {"captured": data.get("captured_on") is not None, "missing": [n for n in REQUIRED if not chosen.get(n)]}
 
 
-class FlowAdapter:
+class FlowAdapter(CardsMixin, FramesMixin):
+    """Drives one Flow tab. ``background`` keeps the window where it is (auto-submit runs); ``spacing_sec`` is the
+    least time between two submits (never below ``MIN_SUBMIT_SPACING_SEC``)."""
+
     def __init__(
         self, browser: AgentBrowser, selectors: dict[str, Any], *, sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.time, state_dir: Path | None = None, download_dir: Path | None = None,
+        background: bool = False, spacing_sec: float = MIN_SUBMIT_SPACING_SEC,
     ) -> None:
         self.browser, self.data = browser, selectors
         self._sleep, self._clock = sleep, clock
         self._state_dir = state_dir
         self._download_dir = download_dir
+        self.background = background
+        self.spacing_sec = max(MIN_SUBMIT_SPACING_SEC, float(spacing_sec))
 
     # ------------------------------------------------------------------ locators
 
@@ -252,12 +258,13 @@ class FlowAdapter:
         if not bool(reply.get("result", reply) if isinstance(reply, dict) else reply):
             raise ui_page_changed(["duration_slider"])
 
-    def configure_video(self, *, model: str, aspect: str, seconds: int, resolution: str = "720p") -> None:
+    def configure_video(self, *, model: str, aspect: str, seconds: int, resolution: str = "720p",
+                        reference_mode: str = "Ingredients") -> None:
         """Every generation setting Flow needs for one clip, using only captured locators."""
         self.close_menus()
         self.set_mode("Video")
         if self._has("reference_mode_option"):
-            self.set_reference_mode("Ingredients")
+            self.set_reference_mode(reference_mode)
         self.set_aspect(aspect)
         self.set_model(model)
         if self._has("resolution_option"):
@@ -297,7 +304,7 @@ class FlowAdapter:
             return list(paths)
         stage = Path(tempfile.mkdtemp(prefix="agstudio-flow-refs-"))
         try:
-            staged = _stage_by_content(paths, stage)
+            staged = stage_by_content(paths, stage)
             self.clear_prompt()
             self._open_ingredients()
             missing = [s for s in staged if not self.present("ingredient_option", value=s.name)]
@@ -310,9 +317,9 @@ class FlowAdapter:
         finally:
             shutil.rmtree(stage, ignore_errors=True)
 
-    def _open_ingredients(self) -> None:
+    def _open_ingredients(self, opener: str = "ingredient_button") -> None:
         if not self.present("ingredient_upload_button"):
-            self.click_named("ingredient_button")
+            self.click_named(opener)
             self._wait_for_any(("ingredient_upload_button",), 10.0)
 
     def _upload_through_picker(self, files: list[Path]) -> None:
@@ -339,9 +346,11 @@ class FlowAdapter:
         finally:
             self.browser.evaluate(restore)
 
-    def _pin(self, name: str) -> bool:
-        """Wait for an uploaded file to show in the library and add it to the prompt; False when it never shows."""
-        self._open_ingredients()
+    def _pin(self, name: str, opener: str = "ingredient_button") -> bool:
+        """Wait for an uploaded file to show in the library and add it to the prompt; False when it never shows.
+
+        ``opener`` is the control that opens the picker again if it closed (a frame slot in Frames mode)."""
+        self._open_ingredients(opener)
         deadline = self._clock() + UPLOAD_READY_SEC
         while not self.present("ingredient_option", value=name):
             if self._clock() >= deadline:
@@ -385,7 +394,7 @@ class FlowAdapter:
             last = float(read_json(self._spacing_file()).get("at", 0.0))
         except (OSError, ValueError, json.JSONDecodeError, AttributeError):
             last = 0.0
-        remaining = MIN_SUBMIT_SPACING_SEC - (self._clock() - last)
+        remaining = self.spacing_sec - (self._clock() - last)
         if remaining > 0:
             self._sleep(remaining)
         return max(0.0, remaining)
@@ -396,7 +405,8 @@ class FlowAdapter:
         self.browser.press("Escape")  # close the settings popover so it cannot cover Generate
         if not auto_submit:
             focused = self.focus_generate()
-            self.browser.raise_window()
+            if not self.background:  # a person has to press Generate, so they need to see the window
+                self.browser.raise_window()
             return {"waiting_for_human": True, "focused": focused,
                     "message": "Everything is filled in. Press Generate in the Chrome window yourself."}
         spacing_dir = self._state_dir or user_data_dir()
@@ -486,27 +496,6 @@ class FlowAdapter:
             self._download_dir = chrome.download_dir()
         return self._download_dir
 
-    def _mark_card_download(self, prompt: str) -> None:
-        """Tag the Download button of the finished card whose text contains ``prompt`` (whitespace ignored)."""
-        needle = json.dumps(re.sub(r"\s+", "", prompt))
-        script = (
-            "(()=>{const want=" + needle + ";const sq=t=>(t||'').replace(/\\s+/g,'');"
-            f"document.querySelectorAll('[{CARD_DOWNLOAD_ATTR}]').forEach(e=>e.removeAttribute('{CARD_DOWNLOAD_ATTR}'));"
-            "const hits=[];for(const b of document.querySelectorAll('button[aria-label=\"Download\"]')){"
-            "let n=b;for(let d=0;d<12&&n;d++){n=n.parentElement;if(!n)break;"
-            "if(n.querySelectorAll('button[aria-label=\"Download\"]').length>1)break;"
-            "const t=sq(n.textContent);if(t.includes(want)){if(!/\\d{1,3}%/.test(n.textContent))hits.push(b);break}}}"
-            f"if(hits.length){{hits[0].setAttribute('{CARD_DOWNLOAD_ATTR}','1');"
-            "hits[0].scrollIntoView({block:'center'})}return hits.length})()"
-        )
-        reply = self.browser.evaluate(script)
-        found = reply.get("result", reply) if isinstance(reply, dict) else reply
-        if not isinstance(found, int) or found < 1:
-            raise StudioError(StudioFailure(
-                ErrorClass.RETRYABLE, "flow_clip_not_found", "The finished clip for this shot is not on the open Flow page.",
-                "Open the Flow project where you made it (and wait for it to finish), then run flow download again.",
-                {"kind": "retry_later", "after_sec": 30.0}))
-
     def _click_css(self, css: str) -> None:
         for attempt in range(1, COVERED_TRIES + 1):
             try:
@@ -585,15 +574,3 @@ def _videos(folder: Path) -> dict[Path, float]:
     if not folder.is_dir():
         return {}
     return {p: p.stat().st_mtime for p in folder.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES}
-
-
-def _stage_by_content(paths: list[Path], stage: Path) -> dict[Path, Path]:
-    """Copy each file to ``stage`` as ``agstudio-<sha256 prefix><suffix>``; {staged copy: original}, one per picture."""
-    staged: dict[Path, Path] = {}
-    for path in paths:
-        target = stage / f"agstudio-{sha256_file(path)[:16]}{path.suffix.lower() or '.png'}"
-        if target in staged:
-            continue
-        shutil.copyfile(path, target)
-        staged[target] = path
-    return staged
