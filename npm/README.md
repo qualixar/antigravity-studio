@@ -53,8 +53,8 @@ the agent never grades its own homework.
 
 ## Made with Antigravity Studio
 
-These loops come from *Rural Ragnarok*, a 78-second short film made with this studio for Episode 2 of the
-[Qualixar AI YouTube channel](https://www.youtube.com/@Qualixar-AI). The villagers keep their faces and wardrobe
+These loops come from *Rural Ragnarok*, a 78-second short film made with this studio for
+[Episode 2 on YouTube](https://www.youtube.com/watch?v=FXMymsgAOsU), where the whole film is built shot by shot. The villagers keep their faces and wardrobe
 from the sweet shop to the wrestling pit: when one shot drifted, the cast lock scored the face at 0.29, held the shot
 out of the cut, and passed the reshoot at 0.71.
 
@@ -84,6 +84,18 @@ out of the cut, and passed the reshoot at 0.71.
       <a href="https://youtu.be/DeZQVBWT-8I"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/yt-ep1-thumb.png" width="100%" alt="Episode 1 on YouTube: Google Antigravity turned one brief into a 60-second ad"></a><br>
       <b><a href="https://youtu.be/DeZQVBWT-8I">&#9654; Episode 1 on YouTube (8m48s)</a></b><br>
       <sub>The full live run, step by step</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://www.youtube.com/watch?v=FXMymsgAOsU"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/yt-ep2-thumb.jpg" width="100%" alt="Episode 2 on YouTube: one sentence, an 18-shot AI movie with the same faces in every shot"></a><br>
+      <b><a href="https://www.youtube.com/watch?v=FXMymsgAOsU">&#9654; Episode 2 on YouTube: an 18-shot AI movie</a></b><br>
+      <sub>One sentence in, 18 shots out, the same faces throughout</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://www.youtube.com/watch?v=FXMymsgAOsU"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/lightning.gif" width="100%" alt="A shot from Rural Ragnarok, the film made in Episode 2"></a><br>
+      <b><a href="#made-with-antigravity-studio">Rural Ragnarok, made with the studio</a></b><br>
+      <sub>Google Antigravity, Claude, Flow and Gemini</sub>
     </td>
   </tr>
 </table>
