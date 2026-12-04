@@ -2,7 +2,7 @@
   "mcpServers": {
     "studio": {
       "command": "uvx",
-      "args": ["--quiet", "--from", "antigravity-studio==0.3.1", "agstudio", "mcp"]
+      "args": ["--quiet", "--from", "antigravity-studio==0.3.2", "agstudio", "mcp"]
     }
   }
 }
