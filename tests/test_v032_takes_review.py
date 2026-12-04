@@ -178,10 +178,12 @@ def test_speech_is_detected_by_the_heuristic_and_a_muted_copy_is_written(tmp_pat
     audit = take_speech.audit_take(tmp_path / "p", {"id": "s01", "speech_mode": "none"}, "shots/s01_t1.mp4")
     assert audit["speech_detected"] is True and audit["method"] == "heuristic"
     assert audit["segments"] and {"start", "end"} <= set(audit["segments"][0])
-    assert audit["cut_path"] == "shots/s01_t1_nospeech.mp4"
-    muted = tmp_path / "p" / audit["cut_path"]
+    # A heuristic hit may be foley: the muted copy is offered, the cut keeps the native audio until a person listens.
+    assert "cut_path" not in audit and audit["needs_listen"] is True and "Listen" in audit["action"]
+    assert audit["muted_copy"] == "shots/s01_t1_nospeech.mp4"
+    muted = tmp_path / "p" / audit["muted_copy"]
     assert probe_media(muted)["has_audio"] is False and probe_media(muted)["has_video"] is True
-    assert audit["cut_sha256"] == sha256_file(muted)
+    assert audit["muted_sha256"] == sha256_file(muted)
     assert sha256_file(src) == before and probe_media(src)["has_audio"] is True  # original untouched
 
 
@@ -225,6 +227,7 @@ def test_a_transcriber_reports_text_and_drops_no_speech_segments(tmp_path: Path,
     assert audit["method"] == "whisper" and audit["speech_detected"] is True
     assert audit["segments"] == [{"start": 0.4, "end": 1.2, "text": "Hello there"}]
     assert (tmp_path / "p/a_nospeech.mp4").is_file()
+    assert audit["cut_path"] == "a_nospeech.mp4" and "needs_listen" not in audit  # a recogniser decides alone
 
 
 def test_a_broken_transcriber_falls_back_to_the_heuristic_and_says_so(tmp_path: Path, monkeypatch) -> None:
@@ -238,20 +241,25 @@ def test_a_broken_transcriber_falls_back_to_the_heuristic_and_says_so(tmp_path: 
     assert audit["method"] == "heuristic" and "model download failed" in audit["engine_error"]
 
 
-def test_registering_a_take_with_speech_records_the_muted_version_for_the_cut(world, clip) -> None:  # noqa: F811
+def test_registering_a_take_with_speech_records_the_muted_version_for_the_cut(world, clip, monkeypatch) -> None:  # noqa: F811
     root, _ = world
+    monkeypatch.setattr(take_speech, "engines", lambda: [take_speech.Engine(
+        "whisper", "module", lambda path: [{"start": 0.1, "end": 0.9, "text": "hey", "no_speech_prob": 0.01}])])
     _approve(root, clip)
     (root / "shots").mkdir(exist_ok=True)  # the fixture clip's tone is quiet (-36 dBFS): make it loud
     _ffmpeg("-i", str(clip), "-c:v", "copy", "-af", "volume=24dB", "-c:a", "aac", str(root / "shots/s01_t1.mp4"))
     out = shots.register_take(root, "s01", "shots/s01_t1.mp4", lane="F")
-    assert out["speech_detected"] is True and out["speech"]["method"] == "heuristic"
+    assert out["speech_detected"] is True and out["speech"]["method"] == "whisper"
     take = _shot(root)["takes"][0]
     assert take["speech_detected"] is True and take["cut_path"] == "shots/s01_t1_nospeech.mp4"
     assert take["path"] == "shots/s01_t1.mp4" and take["cut_sha256"] == sha256_file(root / take["cut_path"])
 
 
-def test_choose_take_sends_the_muted_copy_to_the_cut(tmp_path: Path) -> None:
+def test_choose_take_sends_the_muted_copy_to_the_cut(tmp_path: Path, monkeypatch) -> None:
     from antigravity_studio import vault
+
+    monkeypatch.setattr(take_speech, "engines", lambda: [take_speech.Engine(
+        "whisper", "module", lambda path: [{"start": 0.1, "end": 0.9, "text": "hey", "no_speech_prob": 0.01}])])
     from tests.test_v02_movie import _build_project
 
     _build_project(tmp_path)

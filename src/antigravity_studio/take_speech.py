@@ -218,4 +218,9 @@ def audit_take(project_dir: Path, shot: dict[str, Any], rel: str) -> dict[str, A
         _mute(video, muted)
     except RuntimeError as exc:
         return {**audit, "muted_error": str(exc)}
+    if audit.get("method") == "heuristic":
+        # The voice-band check also hears grunts, impacts and wind: keep the native foley until a person listens.
+        return {**audit, "needs_listen": True, "muted_copy": cut_rel, "muted_sha256": sha256_file(muted),
+                "action": (f"Possible speech (heuristic check). Listen to the take; if someone talks, use the muted "
+                           f"copy {cut_rel}. Install whisper for an automatic decision.")}
     return {**audit, "cut_path": cut_rel, "cut_sha256": sha256_file(muted)}
