@@ -29,7 +29,7 @@ evidence and that nothing is flat, blank or unverified.
 - **Franchise terms** are matched case-insensitively with word boundaries, after Unicode normalisation and removal
   of zero-width characters, so "Spider-Man", "spiderman" and "Star Wars" with a hidden zero-width space inside it are caught while "marvelous" is not.
   The list covers DC, Marvel, Disney, Lucasfilm, Pixar, Harry Potter, Pokémon and well-known Indian superhero IP.
-- **Licensed audio sources** are: `flow_music`, `lyria`, `google_flow`, `google_flow_native`, `project_genie`,
+- **Licensed audio sources** are: `flow_music`, `lyria`, `gemini_lyria`, `google_flow`, `google_flow_native`, `project_genie`,
   `gemini_tts`, `user_original`, `self_recorded`, `youtube_audio_library`, `licensed_stock`, `elevenlabs`,
   `antigravity-studio-ffmpeg` (and `synthetic_test` for tests). Any other value fails.
 - **Waivers** live in `originality.waivers.json` and need a written reason of at least 20 characters:

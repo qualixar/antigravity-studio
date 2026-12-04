@@ -15,19 +15,20 @@
   <a href="https://www.npmjs.com/package/@qualixar/antigravity-studio"><img alt="npm" src="https://img.shields.io/npm/v/@qualixar/antigravity-studio?color=F59E0B&label=npm"></a>
   <a href="https://github.com/qualixar/antigravity-studio/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/qualixar/antigravity-studio/ci.yml?label=tests"></a>
   <a href="https://github.com/qualixar/antigravity-studio/blob/main/LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-14151E"></a>
-  <img alt="81 MCP tools" src="https://img.shields.io/badge/MCP-81%20tools-2563EB">
+  <img alt="90 MCP tools" src="https://img.shields.io/badge/MCP-90%20tools-2563EB">
   <img alt="7 gates" src="https://img.shields.io/badge/reliability-7%20fail--closed%20gates-2E9E4F">
   <img alt="macOS Linux Windows" src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20Windows-supported-14151E">
 </p>
 
 <p align="center">
   <a href="#install-in-one-minute">Install</a> ·
+  <a href="#made-with-antigravity-studio">Made with it</a> ·
   <a href="#what-you-can-make">What you can make</a> ·
   <a href="#the-creative-hub">Creative hub</a> ·
   <a href="#the-7-reliability-gates">7 gates</a> ·
   <a href="#movie-engine-agstudio-movie">Movie engine</a> ·
   <a href="#shorts--reels">Shorts</a> ·
-  <a href="#all-81-mcp-tools">All tools</a> ·
+  <a href="#all-90-mcp-tools">All tools</a> ·
   <a href="#see-it-work">Watch</a> ·
   <a href="https://github.com/qualixar/antigravity-studio/tree/main/docs">Docs</a> ·
   <a href="https://qualixar.com/products/antigravity-studio">Product page</a>
@@ -49,6 +50,24 @@ it, hitting broadcast loudness, avoiding a copyright strike, and proving any of 
 other 90%. Your agent (Antigravity, Gemini or Claude) does the creative direction; the studio keeps state on disk,
 hashes every artifact, and checks the result mechanically. This is AI Reliability Engineering applied to film:
 the agent never grades its own homework.
+
+## Made with Antigravity Studio
+
+These loops come from *Rural Ragnarok*, a 78-second short film made with this studio for Episode 2 of the
+[Qualixar AI YouTube channel](https://www.youtube.com/@Qualixar-AI). The villagers keep their faces and wardrobe
+from the sweet shop to the wrestling pit: when one shot drifted, the cast lock scored the face at 0.29, held the shot
+out of the cut, and passed the reshoot at 0.71.
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/transformation.gif" alt="A sweet-shop cook turns green mid-scene" width="100%"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/lightning.gif" alt="A villager raises a hammer as lightning strikes behind him" width="100%"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/clash.gif" alt="Hammer meets fist in a mud wrestling pit, clods flying" width="100%"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/assets/film/jalebi-ending.gif" alt="The two fighters share tea and jalebi at the end" width="100%"></td>
+  </tr>
+</table>
 
 <p align="center"><img src="https://raw.githubusercontent.com/qualixar/antigravity-studio/main/docs/diagrams/architecture.png" alt="Antigravity Studio architecture: hosts, MCP server, engines, reliability layer, local media and Google tools" width="100%"></p>
 
@@ -273,11 +292,11 @@ agstudio render-reel my-project --avatar avatar/take3.mp4 --top motion/explainer
   without audio is refused. Music is sidechain-ducked under the voice, then the mix is two-pass normalised to
   -13 LUFS with a -1 dBTP ceiling.
 
-<a id="all-81-mcp-tools"></a>
+<a id="all-90-mcp-tools"></a>
 
 ## MCP tools
 
-Every tool is also an `agstudio` command, and every command takes `--json` for scripts and agents. The full, generated list of commands and options is in [docs/cli.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md). The table below covers the 23 core tools; the 58 production tools added in 0.3 (Cast Lock, lanes, Faceless mode, takes, cuts) are listed by area in [docs/mcp-tools.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md).
+Every tool is also an `agstudio` command, and every command takes `--json` for scripts and agents. The full, generated list of commands and options is in [docs/cli.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cli.md). The table below covers the 23 core tools; the 67 production tools added in 0.3 and 0.3.2 (Cast Lock, lanes, Faceless mode, takes, cuts) are listed by area in [docs/mcp-tools.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/mcp-tools.md).
 
 | Tool | CLI | Purpose |
 |---|---|---|

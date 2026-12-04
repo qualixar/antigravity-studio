@@ -249,16 +249,20 @@ def shot_refs(project_dir: Path, shot_id: str) -> dict[str, Any]:
     state = load_state(project_dir)
     excluded: list[dict[str, Any]] = []
     chars: dict[str, list[str]] = {}
+    views: dict[str, dict[str, str]] = {}
     for cid in shot["characters"]:
         member = _by_id(vault["characters"], cid)
         if member is None or not member.get("approved"):
             excluded.append({"owner": cid, "path": None, "reason": "unknown character" if member is None else "not approved"})
             continue
+        names = [*CHARACTER_VIEWS, "outfit"]
         rels: list[str | None] = [member["views"].get(v) for v in CHARACTER_VIEWS]
         outfit_id = shot["outfits"].get(cid, "default")
         outfit = _by_id(member.get("outfits", []), outfit_id)
         rels.append(outfit.get("plate") if outfit else None)
         chars[cid] = _verified_rels(project_dir, state, cid, rels, excluded)
+        kept = set(chars[cid])
+        views[cid] = {n: r for n, r in zip(names, rels, strict=True) if r and r in kept}
     products: list[str] = []
     for pid in shot["products"]:
         item = _by_id(vault["products"], pid)
@@ -276,7 +280,8 @@ def shot_refs(project_dir: Path, shot_id: str) -> dict[str, Any]:
             locations = _verified_rels(project_dir, state, place["id"], list(place.get("plates", [])), excluded)
     bible = vault["style_bible"]
     style = _verified_rels(project_dir, state, "style_bible", list(bible["plates"]), excluded) if bible["approved"] else []
-    return {"characters": chars, "products": products, "locations": locations, "style": style, "excluded": excluded}
+    return {"characters": chars, "character_views": views, "products": products, "locations": locations,
+            "style": style, "excluded": excluded}
 
 
 def identity_block(project_dir: Path, shot_id: str) -> str:
@@ -355,6 +360,10 @@ def import_image(project_dir: Path, source: str, rel: str) -> str:
     project_dir = Path(project_dir).expanduser()
     dest = safe_resolve_inside(project_dir, rel)
     src = Path(source).expanduser()
+    if not src.is_file() and not src.is_absolute():
+        # A path written relative to the project ("cast/varun_front.png"), the way studio_present takes it
+        # (Antigravity's 0.3.2 test, 4 Dec 2026: bible create refused it). It must stay inside the project.
+        src = safe_resolve_inside(project_dir, src.as_posix())
     if not src.is_file():
         raise FileNotFoundError(f"Image not found: {source}")
     if src.resolve() != dest:
@@ -480,12 +489,14 @@ def choose_take(project_dir: Path, shot_id: str, take_id: str) -> dict[str, Any]
     take = next((t for t in shot["takes"] if t["id"] == take_id), None)
     if take is None:
         raise KeyError(take_id)
-    src = safe_resolve_inside(project_dir, take["path"])
-    if not src.is_file() or sha256_file(src) != take.get("sha256"):
+    cut_rel = take.get("cut_path") or take["path"]  # a take with speech on a silent shot is cut from its muted copy
+    src = safe_resolve_inside(project_dir, cut_rel)
+    want_sha = take.get("cut_sha256") if take.get("cut_path") else take.get("sha256")
+    if not src.is_file() or sha256_file(src) != want_sha:
         raise ValueError(f"take '{take_id}' is missing or changed since it was recorded")
     out_rel = shot.get("output_path")
     if out_rel:
-        if Path(out_rel).as_posix() != take["path"]:
+        if Path(out_rel).as_posix() != Path(cut_rel).as_posix():
             copy_file_atomic(src, safe_resolve_inside(project_dir, out_rel))
         reset_retry_budget(project_dir, shot_id)
         register_image(project_dir, out_rel, artifact_id=shot_id, stage="shot", tool=f"vault:{take.get('lane', '')}",

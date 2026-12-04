@@ -189,23 +189,26 @@ def studio_identity_calibrate(project_dir: str, positives_dir: str, negatives_di
 @studio_tool("studio_lint_prompts", cli=("lint",))
 def studio_lint_prompts(project_dir: str) -> dict[str, Any]:
     """Lint every shot's keyframe and video prompt exactly as it would be sent (no cost)."""
-    from antigravity_studio import lanes, model_caps, prompt_lint, vault
+    from antigravity_studio import keyframe_refs, lanes, model_caps, prompt_lint, vault
 
     root = _root(project_dir)
     manifest = load_manifest(root)
-    forbidden = prompt_lint.manifest_forbidden_terms(manifest)
+    image_model = lanes.DEFAULT_IMAGE_MODEL
+    known = image_model in model_caps.MODEL_CAPS
     rows: list[dict[str, Any]] = []
     for shot in shot_list(manifest):
-        refs = vault.shot_refs(root, str(shot["id"]))
-        chars = {c: len(r) for c, r in (refs.get("characters") or {}).items()}
-        for kind, model in (("keyframe", lanes.DEFAULT_IMAGE_MODEL), ("video", lanes.DEFAULT_VIDEO_MODEL)):
-            prompt = (storyboard.build_keyframe_prompt(root, shot, False) if kind == "keyframe"
-                      else shots.video_prompt(root, shot, ""))
-            counts = {"characters": chars, "objects": len(refs.get("products") or [])
-                      + len(refs.get("locations") or []), "styles": 0}
-            res = prompt_lint.lint_prompt(
-                prompt, model_id=model if model in model_caps.MODEL_CAPS else None,
-                ref_counts=counts, forbidden_terms=forbidden, shot_kind=prompt_lint.shot_kind_of(shot))
+        sid = str(shot["id"])
+        # The keyframe is checked with the very reference plan the generator sends (two views a character when
+        # there is company, a cast sheet for three or more), never the raw sum of every plate on file.
+        plan = keyframe_refs.plan_keyframe_refs(sid, vault.shot_refs(root, sid), image_model, False)
+        checks = (
+            ("keyframe", storyboard.build_keyframe_prompt(root, shot, False), plan.counts(False) if known else None),
+            # A clip's references are chosen when it is made (Frames carry the keyframe); its text rules are here.
+            ("video", shots.video_prompt(root, shot, ""), None),
+        )
+        for kind, prompt, counts in checks:
+            res = prompt_lint.lint_shot_prompt(manifest, shot, prompt, kind=kind,
+                                               model_id=image_model if counts is not None else None, ref_counts=counts)
             rows.append({"shot_id": str(shot["id"]), "kind": kind, "ok": res.ok,
                          "errors": list(res.errors), "warnings": list(res.warnings),
                          "cast": shot_cast(shot)})

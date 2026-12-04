@@ -27,7 +27,7 @@ from tests.helpers import make_rich_motion_clip
 from tests.test_v02_movie import _build_project
 
 FAKE = r'''#!__PY__
-import json, os, shutil, sys
+import json, os, re, shutil, sys
 from html.parser import HTMLParser
 
 D = os.environ["FAKE_AB_DIR"]
@@ -92,9 +92,12 @@ if cmd[0] == "snapshot":
         refs["e%d" % (9000 + k)] = {"role": "button", "name": "Reuse prompt"}
     out({"origin": url, "refs": refs, "snapshot": "\n".join('- %s "%s" [ref=%s]' % (v["role"], v["name"], r) for r, v in refs.items())})
 if cmd[0] == "click" and not cmd[1].startswith("@e"):  # a CSS selector: the tagged card's Download button
+    state.setdefault("clicked", []).append(cmd[1])
     if "data-agstudio-download" in cmd[1]:
         dl = os.environ["FAKE_AB_DL_DIR"]; os.makedirs(dl, exist_ok=True)
-        shutil.copy(os.path.join(D, "clip.mp4"), os.path.join(dl, "flow_card_%d.mp4" % len(os.listdir(dl))))
+        state["downloads"] = k = state.get("downloads", 0) + 1  # clip_<k>.mp4 when a test made one: distinct bytes per clip
+        src = os.path.join(D, "clip_%d.mp4" % k)
+        shutil.copy(src if os.path.exists(src) else os.path.join(D, "clip.mp4"), os.path.join(dl, "flow_card_%d.mp4" % k))
     out()
 if cmd[0] == "click":
     n = int(cmd[1][2:])
@@ -102,7 +105,10 @@ if cmd[0] == "click":
     if n < len(p.els) and name_of(p.els[n]) == "New project": state["url"] = state["url"].rstrip("/") + "/project/1"
     # Like real Chrome: a download control saves into the browser's download folder (the menu button alone does not).
     nm = name_of(p.els[n]) if n < len(p.els) else ""
-    if nm in ("720p Original", "360p", "Download"):
+    state.setdefault("clicked", []).append(nm)
+    if nm and nm == os.environ.get("FAKE_AB_FAIL_NAME"): out(ok=False, error=os.environ.get("FAKE_AB_FAIL_MSG", "boom"))
+    on_edit_page = "/edit/" in (state["url"] or "")  # the edit page's Download only opens the quality menu
+    if nm in ("720p Original", "360p", "Download") and not (nm == "Download" and on_edit_page):
         dl = os.environ["FAKE_AB_DL_DIR"]; os.makedirs(dl, exist_ok=True)
         target = os.path.join(dl, "flow_clip_%d.mp4" % len(os.listdir(dl)))
         if os.environ.get("FAKE_AB_EMPTY"): open(target, "w").close()
@@ -117,14 +123,30 @@ if cmd[0] == "upload":
     state.setdefault("uploaded", []).extend(os.path.basename(f) for f in cmd[2:]); out()
 if cmd[0] == "screenshot":
     open(cmd[1], "wb").write(b"png"); out()
-if cmd[0] == "eval" and "data-agstudio-download" in cmd[1]: out({"result": int(os.environ.get("FAKE_AB_CARDS", "1"))})
+if cmd[0] == "eval" and os.path.exists(os.path.join(D, "evals.json")):  # scripted replies, one per call
+    for rule in json.load(open(os.path.join(D, "evals.json"))):
+        if rule["contains"] in cmd[1]:
+            pos = state.setdefault("evalpos", {}).get(rule["contains"], 0)
+            state["evalpos"][rule["contains"]] = pos + 1
+            out({"result": rule["replies"][min(pos, len(rule["replies"]) - 1)]})
+if cmd[0] == "eval" and "type=range" in cmd[1] and "agstudio-length-readback" not in cmd[1]:  # the Length slider setter; a stuck slider ignores it
+    m = re.search(r"set\.call\(s,'(\d+)'\)", cmd[1])
+    if m and not os.environ.get("FAKE_AB_SLIDER_STUCK"): state["slider"] = int(m.group(1))
+    out({"result": True})
+if cmd[0] == "eval" and "agstudio-length-readback" in cmd[1]:  # slider value (0..12 = 3..15 s) and the settings summary
+    v = state.get("slider", 0)
+    summary = os.environ.get("FAKE_AB_SUMMARY")
+    out({"result": {"value": v, "summary": ("Video %ds 720p" % (v + 3)) if summary is None else summary}})
+if cmd[0] == "eval" and "data-agstudio-download" in cmd[1]:
+    out({"result": "found" if int(os.environ.get("FAKE_AB_CARDS", "1")) >= 1 else "missing:end"})
 if cmd[0] == "eval": out({"result": True})
 if cmd[0] == "wait" and os.environ.get("FAKE_AB_WAIT_FAIL"): out(ok=False, error="element not found after wait")
 out()
 '''
 
 _CONTROLS = """<button aria-label="Settings trigger">Video</button>
-<div role="radio" aria-label="videocam Video"></div><div role="radio" aria-label="chrome_extension Ingredients"></div>
+<div role="radio" aria-label="videocam Video"></div><div role="radio" aria-label="chrome_extension Ingredients"></div><div role="radio" aria-label="crop_free Frames"></div>
+<button aria-label="Start">s</button><button aria-label="End">e</button>
 <div role="radio" aria-label="crop_16_9 16:9"></div><div role="radio" aria-label="crop_9_16 9:16"></div>
 <button aria-label="Select model family">Omni 1.2 Flash</button>
 <div role="menuitem" aria-label="Omni 1.2 Flash"></div><div role="menuitem" aria-label="Veo 3.1 - Lite"></div>
@@ -640,7 +662,9 @@ def test_flow_generate_assisted_then_download_hands_file_to_intake(tool_env: Env
     res = tools.studio_flow_generate(project_dir=str(tool_env.project), shot_id="shot_06")
     assert res["status"] == "waiting_for_human" and res["ingredients"] == 0 and res["excluded_refs"] == []
     assert len(res["drop_by_hand"]) == 2 and "Drop these reference images" in res["next_step"]
-    assert res["settings"] == {"model": "Omni 1.2 Flash", "duration_sec": 8, "aspect": "16:9", "resolution": "720p", "count": 1}
+    # No duration passed: the shot's own 2 s is raised to Flow's 3 s minimum, and the result says so (0.3.2b).
+    assert res["settings"] == {"model": "Omni 1.2 Flash", "duration_sec": 3, "aspect": "16:9", "resolution": "720p", "count": 1,
+                               "duration_source": "the shot's duration_sec (2 s), raised to Flow's 3 s minimum"}
     fills = [c["cmd"] for c in tool_env.calls() if c["cmd"][0] == "fill"]
     assert "Avoid:" in fills[0][2] and "RUDRA" in fills[0][2].upper()  # identity block + the linted prompt
     assert not [c for c in tool_env.calls() if c["cmd"][0] == "upload"]
@@ -964,3 +988,30 @@ def test_direct_download_with_a_prompt_clicks_that_cards_button(env: Env) -> Non
     assert clicks[-1] == '[data-agstudio-download="1"]'
     marks = [c["cmd"][1] for c in env.calls() if c["cmd"][0] == "eval" and "data-agstudio-download" in c["cmd"][1]]
     assert len(marks) == 1 and '"Acinematicshotofchai."' in marks[0]
+
+
+def test_keep_live_on_a_closed_tab_rebinds_instead_of_failing_the_run():
+    """Claude's live retest (4 Dec 2026): ``tab keep live`` is the first call of every run; when the bound tab had
+    been closed it failed the whole run with browser_tab_gone instead of binding to the open Flow tab."""
+    runner, calls = _scripted({"tab keep": [_GONE, '{"success": true, "data": {}}'],
+                               "tab list": [_tabs("https://www.youtube.com/", "https://flow.google.com/project/1")]})
+    AgentBrowser("ab", 9222, runner=runner).keep_live()
+    assert calls == [["tab", "keep", "live"], ["tab", "list"], ["tab", "t2"], ["tab", "keep", "live"]]
+
+
+_BUSY = json.dumps({"success": False, "error": "Failed to read: Resource temporarily unavailable (os error 35) (the "
+                    "command reached the daemon but no response came back; it may or may not have run, so it was not retried)"})
+
+
+def test_a_busy_helper_is_waited_for_on_commands_that_are_safe_to_repeat():
+    runner, calls = _scripted({"tab keep": [_BUSY, _BUSY, '{"success": true, "data": {}}']})
+    naps: list[float] = []
+    AgentBrowser("ab", 9222, runner=runner, sleep=naps.append).keep_live()
+    assert len(calls) == 3 and naps == [3.0, 6.0]
+
+
+def test_a_busy_helper_never_repeats_a_click():
+    runner, calls = _scripted({"click": [_BUSY]})
+    with pytest.raises(StudioError) as exc:
+        AgentBrowser("ab", 9222, runner=runner, sleep=lambda _s: None).click("@e1")
+    assert exc.value.failure.code == "browser_busy" and len(calls) == 1

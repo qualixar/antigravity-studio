@@ -150,7 +150,7 @@ STEM = "audio/rudra_theme.wav"
 
 def test_unreceipted_missing_music_stem_is_skipped_with_a_warning(tmp_path: Path) -> None:
     """The movie template ships a music placeholder nobody has generated yet: the cut goes on without it."""
-    _build_project(tmp_path)
+    _build_project(tmp_path, register_music=False)
     (tmp_path / STEM).unlink()
     res = movie_mix(tmp_path)
     assert res["ok"] is True, res

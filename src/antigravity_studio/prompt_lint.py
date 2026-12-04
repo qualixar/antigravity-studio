@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from antigravity_studio import prompt_lint_rules as rules
 from antigravity_studio.model_caps import MODEL_CAPS, check_refs
 
 SHOT_KINDS = ("generic", "avatar")
@@ -63,6 +64,23 @@ def manifest_forbidden_terms(manifest: dict[str, Any]) -> tuple[str, ...]:
     return tuple(found)
 
 
+def manifest_allowed_elements(manifest: dict[str, Any]) -> tuple[str, ...]:
+    """Words the style bible explicitly allows in prompts (``asset_vault.style_bible.allowed_elements``)."""
+    vault = manifest.get("asset_vault") if isinstance(manifest, dict) else None
+    bible = vault.get("style_bible") if isinstance(vault, dict) else None
+    raw = bible.get("allowed_elements") if isinstance(bible, dict) else None
+    return tuple(str(w) for w in raw if str(w).strip()) if isinstance(raw, (list, tuple)) else ()
+
+
+def shot_characters(shot: dict[str, Any]) -> list[str] | None:
+    """The shot's character ids (``characters``, else ``cast_refs``); None when the shot lists neither."""
+    for key in ("characters", "cast_refs"):
+        raw = shot.get(key) if isinstance(shot, dict) else None
+        if isinstance(raw, list):
+            return [str(c) for c in raw]
+    return None
+
+
 def shot_kind_of(shot: dict[str, Any]) -> str:
     """The shot's ``shot_kind`` ("avatar" turns on the avatar rules); "generic" when absent."""
     kind = shot.get("shot_kind") if isinstance(shot, dict) else None
@@ -76,8 +94,21 @@ def lint_prompt(
     model_id: str | None = None,
     ref_counts: dict[str, Any] | None = None,
     forbidden_terms: tuple[str, ...] | list[str] = (),
+    characters: list[str] | None = None,
+    allowed_elements: tuple[str, ...] | list[str] = (),
+    speech_mode: str | None = None,
+    check_speech: bool = False,
+    avatar: bool = False,
+    duration_sec: float | None = None,
+    dialogue_lines: tuple[str, ...] | list[str] = (),
 ) -> LintResult:
-    """Lint one prompt. ref_counts is {"characters": {name: n}, "objects": int, "styles": int}."""
+    """Lint one prompt. ref_counts is {"characters": {name: n}, "objects": int, "styles": int}.
+
+    ``characters`` (the shot's cast ids) turns on the unreferenced-figure rule, ``allowed_elements`` is the
+    style bible's list of words the particle rule lets through, and ``check_speech`` turns on the
+    speech_mode rule (video prompts only: a keyframe is a still). ``avatar`` turns on the spoken word budget for
+    a clip of ``duration_sec`` seconds; ``dialogue_lines`` are the shot's lines when the prompt quotes none.
+    """
     errors: list[str] = []
     warnings: list[str] = []
     if shot_kind not in SHOT_KINDS:
@@ -89,6 +120,16 @@ def lint_prompt(
         text, NOT_SELF_CONTAINED_TERMS, "'{term}': prompts must be self-contained, restate the continuity block")
     if not _AVOID_RE.search(text):
         errors.append("missing 'Avoid:' line")
+    errors += rules.ip_name_anywhere(text)
+    fig_errors, fig_warnings = rules.unreferenced_figure(text, characters)
+    errors += fig_errors
+    warnings += [*fig_warnings, *rules.decorative_particles(text, tuple(allowed_elements))]
+    if check_speech:
+        speech_errors, speech_warnings = rules.speech_mode_issues(text, speech_mode)
+        errors += speech_errors
+        warnings += speech_warnings
+    if avatar:
+        errors += rules.spoken_word_budget(text, duration_sec, dialogue_lines)
     if ref_counts is not None:
         if model_id is None:
             warnings.append("ref_counts given without model_id; reference caps not checked")
@@ -97,6 +138,36 @@ def lint_prompt(
     elif model_id is not None and model_id not in MODEL_CAPS:
         warnings.append(f"model '{model_id}' has no reference caps on file")
     return LintResult(ok=not errors, errors=tuple(errors), warnings=tuple(warnings))
+
+
+def lint_shot_prompt(
+    manifest: dict[str, Any], shot: dict[str, Any], prompt: str, *, kind: str, model_id: str | None = None,
+    ref_counts: dict[str, Any] | None = None, duration_sec: float | None = None, avatar: bool = False,
+) -> LintResult:
+    """Lint one shot's prompt with every rule that applies to it: the one call the lint command, the keyframe
+    generator, the video generator and Flow all make, so they can never disagree (Antigravity's 0.3.2 test,
+    4 Dec 2026: the lint command passed none of the 0.3.2 shot context and missed four rules).
+
+    ``kind`` is "keyframe" (a still: no speech rules) or "video". ``duration_sec`` overrides the shot's own length
+    (Flow's real setting); ``avatar`` turns the spoken word budget on for a shot that is not marked as one."""
+    if kind not in ("keyframe", "video"):
+        raise ValueError(f"unknown prompt kind '{kind}'")
+    video = kind == "video"
+    seconds = duration_sec if duration_sec is not None else shot.get("duration_sec")
+    return lint_prompt(
+        prompt,
+        shot_kind=shot_kind_of(shot),
+        model_id=model_id,
+        ref_counts=ref_counts,
+        forbidden_terms=manifest_forbidden_terms(manifest),
+        characters=shot_characters(shot),
+        allowed_elements=manifest_allowed_elements(manifest),
+        speech_mode=shot.get("speech_mode"),
+        check_speech=video,
+        avatar=video and (avatar or rules.is_avatar_shot(shot)),
+        duration_sec=float(seconds) if isinstance(seconds, int | float) else None,
+        dialogue_lines=rules.explicit_lines(shot),
+    )
 
 
 def _gate(passed: bool, summary: str, metrics: dict[str, Any], issues: list[str]) -> dict[str, Any]:
@@ -126,7 +197,6 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(shots, list) or not shots:
         return _gate(False, "No shots[] to lint.", {"shots_checked": 0, "shots_failed": 0},
                      ["manifest has no shots[] list"])
-    forbidden = manifest_forbidden_terms(manifest)
     issues: list[str] = []
     warnings: list[str] = []
     checked = failed = 0
@@ -143,13 +213,8 @@ def lint_manifest_prompts(manifest: dict[str, Any]) -> dict[str, Any]:
             continue
         checked += 1
         model = shot.get("model") if shot.get("model") in MODEL_CAPS else None
-        res = lint_prompt(
-            prompt,
-            shot_kind=shot_kind_of(shot),
-            model_id=model,
-            ref_counts=_shot_ref_counts(shot) if model else None,
-            forbidden_terms=forbidden,
-        )
+        res = lint_shot_prompt(manifest, shot, prompt, kind="video", model_id=model,
+                               ref_counts=_shot_ref_counts(shot) if model else None)
         warnings += [f"{sid}: {w}" for w in res.warnings]
         if not res.ok:
             failed += 1

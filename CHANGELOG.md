@@ -3,6 +3,88 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.3.2] - 2026-12-04
+
+Everything here was found while making a real 18-shot film with 0.3.1.
+
+### Fixed after Antigravity's release test (4 Dec 2026)
+- **Flow settings.** The settings popover counts as open when the model picker or the Video choice shows (so an open
+  popover is never clicked shut), gets time to slide in, and a dropped click on its trigger is made once more. Every
+  control is given a moment to appear before the studio says the page changed. A clip's `/edit/` page is left for the
+  project before filling in. The fill-in (never Generate) is tried once more on a page glitch, and the result reports
+  `first_attempt_error`. `ui_changed` now carries a `detail`: the control it wanted and the controls on the page.
+- **Gemini music.** Selectors captured live: the tools menu is "Upload & tools", the item "Create music", music mode
+  a "Deselect Music" chip, and the send button ("Send message") appears only after the prompt is typed. The studio
+  now fills the prompt first and then looks for it.
+- **One lint for everything.** `prompt_lint.lint_shot_prompt` is the single call the lint command, the keyframe
+  generator, the video generator and Flow make. `agstudio lint` now runs the unreferenced-figure, speech-mode and
+  avatar word-budget rules, and checks a keyframe's references with the generator's own plan (two characters with
+  three views each no longer report "6 character refs exceed the cap of 4").
+- **Take register speed.** The sampled frames are judged at the same time; a take that took about 4 minutes (past
+  the 3-minute MCP call) now takes about 1.5 minutes with the visual judge on and under 30 seconds without it.
+- **Plain errors.** `invalid_value`, `internal_error` and `file_not_found` now include a sanitized `detail`.
+- **Project-relative images.** Cast, bible, product and location images may be given relative to the project.
+- **README.** A "Made with Antigravity Studio" section with four loops from the Episode 2 film.
+
+### Added
+- **Conversation mode.** The studio now makes a film as a conversation with the person. `studio_present`
+  (`agstudio present`) returns `chat_markdown` for the chat (pictures inline, scripts as an excerpt, clips as
+  links) and logs the same entry in `review/CONVERSATION.md`, `review/conversation.jsonl` and the review page.
+  `studio_reply` records the person's answer and decision; `studio_conversation` reads it back; `stage next`
+  carries any open question. The rules reach every agent: the MCP server instructions, an always-on Antigravity
+  rule shipped in the plugin (`rules/AGENTS.md`), the plugin skill and agent, and `AGENTS.md`, `CLAUDE.md`,
+  `GEMINI.md` and `.agents/rules/antigravity-studio.md` written into every new project (`studio_agent_guide`
+  adds them to older ones). See `docs/conversation-mode.md`.
+- **Scene breakdown before keyframes.** A new `scene_breakdown` stage and `studio_scene_breakdown`
+  (`agstudio scene breakdown`, `--write-template`): each scene's action beats and camera coverage (worm's-eye,
+  ankle tracking, over the shoulder, 50 mm close-up, behind reveal, and more), with at least three angles for an
+  action scene, so two fighters are never left in one static wide shot. Older projects are not blocked.
+- **Takes are checked across the whole clip.** Frames at 0.5, 2, 4 and 6 seconds (and near the end) go through
+  the face check, the wardrobe, prop, location and style judges, and a new "is there a stranger?" question; the
+  worst frame decides. A contact strip is written to `evidence/shots/<shot>/<take>_strip.jpg`.
+- **Speech audit.** Flow sometimes invents voices on silent shots. Every take on a `speech_mode: none` shot is
+  checked with whisper (or faster-whisper / mlx-whisper) when installed; found speech means the cut uses a muted
+  copy and the original is kept. Without a recogniser, a voice-band check offers the muted copy and asks the
+  person to listen, because fight foley sounds like speech to it.
+- **Music provenance gate.** `studio_score_register` (`agstudio score register`) records a music file with its
+  source, licence and SHA-256. The final cut refuses a score without them, or one marked `placeholder`; a film
+  with no music passes and says `score: none`.
+- **Flow: Frames mode, background waves and clearer errors.** `flow generate --reference-mode auto` (the default)
+  puts an approved keyframe into Flow's Start frame; `ingredients` keeps the 0.3.1 behaviour. `studio_flow_wave`
+  (`agstudio flow wave`) submits shots a few at a time (22 s apart), waits once per wave, downloads and checks
+  each clip, and resumes where it stopped. Auto-submit runs no longer pull Chrome to the front. Browser errors
+  now carry a short, cleaned `detail`, and a transient error while filling in Flow is retried once (Generate
+  itself is never pressed twice). The result card is found by scrolling Flow's list, and a failed card with
+  Retry is reported at once.
+- **Music from Gemini, mixed under the fight.** `studio_music_generate` and `studio_music_download` make a track
+  with Gemini's Create Music (Lyria) in the studio Chrome and register it as the score. The movie mix now ducks
+  the music under impacts (5.5 dB for a hit, 7.5 dB for a boom, 25 ms attack, 180 ms release) and high-passes it
+  at 95 Hz during each impact, so slams and booms cut through; impacts come from `audio.impacts` in the
+  manifest and from detected transients. `--no-duck-impacts` keeps the old mix.
+- **Talking-avatar clips are checked for rushed speech.** Lint caps the spoken words at 14 for an 8-second clip
+  and 26 for 15 seconds (Flow's voice stutters or cuts the last sentence above that), and a word-level
+  recogniser checks every avatar take for repeated words, a cut-off ending and missing words. Without a
+  recogniser the take waits for a person to listen.
+- **Review page useful from the start.** A six-step progress bar, the cast, product, location and style plates
+  with their approval state, take contact strips, and the conversation timeline.
+- **Prompt lint learned from the film.** Unnamed people (silhouette, crowd, stranger) on a one-character shot are
+  an error, because Flow invents a face for them; decorative petals, confetti and glitter warn unless the style
+  bible allows them; franchise names are an error even inside the `Avoid:` line, because Flow's filter trips on
+  the word itself; `speech_mode` (`none` or `dialogue`) must agree with the prompt.
+
+### Fixed
+- **Two characters on one keyframe no longer fail lint** with "6 character refs exceed the cap of 4": each
+  character sends at most two views, and lint counts exactly what is sent.
+- **Flow clip length is checked before Generate.** The studio reads Flow's Length control back (and the settings
+  summary) and refuses to submit when it does not show the length the shot needs, so a 15-second script is never
+  sent as an 8-second clip. The length now comes from the shot when it is not given.
+- **Clearing an empty Flow prompt no longer fails a download.**
+- **Downloads work when Flow hides the grid's Download buttons.** The studio hovers the card, then falls back to
+  the clip's edit page and picks the 720p original; a 4K or upscaled option is never chosen.
+- **Talking-avatar prompts over the word budget are refused before any Lane K or Flow spend.**
+- **Three or more characters** that exceed the image model's reference limit are combined into one cast sheet
+  (`refs/composites/<shot>_cast.png`) instead of dropping a character.
+
 ## [0.3.1] - 2026-12-03
 
 ### Added

@@ -118,6 +118,13 @@
             },
             "approved": {
               "type": "boolean"
+            },
+            "allowed_elements": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         },
@@ -454,6 +461,19 @@
           "minimum": -30,
           "maximum": 6
         },
+        "impacts": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["t"],
+            "additionalProperties": false,
+            "properties": {
+              "t": {"type": "number", "minimum": 0},
+              "strength": {"enum": ["hit", "boom"]}
+            }
+          }
+        },
         "music_stems": {
           "type": "array",
           "maxItems": 8,
@@ -627,6 +647,48 @@
           },
           "summary": {
             "type": "string"
+          },
+          "action_beats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "shot_id",
+                "angle"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "shot_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "angle": {
+                  "type": "string",
+                  "enum": [
+                    "wide",
+                    "worms_eye",
+                    "ankle_tracking",
+                    "over_the_shoulder",
+                    "close_up_50mm",
+                    "behind_reveal",
+                    "insert",
+                    "pov",
+                    "medium"
+                  ]
+                },
+                "lens": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -906,6 +968,20 @@
                 }
               }
             ]
+          },
+          "speech_mode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "dialogue"
+            ]
+          },
+          "avatar": {
+            "type": "boolean"
+          },
+          "flow_assets": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
           }
         }
       }

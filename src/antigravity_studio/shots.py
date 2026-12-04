@@ -18,6 +18,7 @@ from antigravity_studio import (
     pricing,
     prompt_lint,
     take_gates,
+    take_speech,
 )
 from antigravity_studio.hashing import sha256_file, utc_now_iso, write_json_atomic
 from antigravity_studio.production_common import (
@@ -113,13 +114,13 @@ def video_prompt(root: Path, shot: dict[str, Any], note: str) -> str:
 def _lint_video(manifest: dict[str, Any], shot: dict[str, Any], prompt: str, model: str,
                 counts: dict[str, Any]) -> None:
     known = model in model_caps.MODEL_CAPS
-    result = prompt_lint.lint_prompt(
-        prompt, model_id=model if known else None, ref_counts=counts if known else None,
-        forbidden_terms=prompt_lint.manifest_forbidden_terms(manifest), shot_kind=prompt_lint.shot_kind_of(shot))
-    if not result.ok:
+    result = prompt_lint.lint_shot_prompt(  # every rule, the avatar word budget included: stop before spending
+        manifest, shot, prompt, kind="video", model_id=model if known else None, ref_counts=counts if known else None)
+    errors = list(result.errors)
+    if errors:
         raise fix_input("prompt_lint_failed", f"The video prompt for {shot['id']} failed its checks.",
                         "Fix the prompt in the project file, then run the shot again.",
-                        "; ".join(result.errors))
+                        "; ".join(errors))
 
 
 def _estimate_usd(model: str | None, seconds: int, resolution: str) -> float | None:
@@ -211,10 +212,16 @@ def _record(
     prev_last = _seam_source(root, shot)
     cast_ref = _first_cast_ref(root, shot_id)
     result = take_gates.evaluate_take(root, manifest, shot, take_id, video, start, end, prev_last, cast_ref)
+    avatar = take_speech.audit_avatar_speech(root, shot, rel)
+    if avatar is not None:  # a stutter, a cut-off line or a missing recogniser changes the take's verdict
+        result = take_gates.with_gate(result, "avatar_speech", avatar)
+    speech = take_speech.audit_take(root, shot, rel)
     take = {"id": take_id, "path": rel, "sha256": sha256_file(video), "lane": lane, "model": model,
             "created_at": utc_now_iso(), "interaction_id": (made or {}).get("interaction_id"),
             "gates": {**result["gates"], "verdict": result["verdict"],
-                      "evidence_grid": result["evidence_grid"]}, "chosen": False}
+                      "evidence_grid": result["evidence_grid"]}, "chosen": False,
+            "evidence_strip": result.get("evidence_strip"), "speech_detected": bool(speech["speech_detected"]),
+            "speech": speech, **{k: speech[k] for k in ("cut_path", "cut_sha256") if k in speech}}
     vault.record_take(root, shot_id, take)
     chosen = False
     already = chosen_take(get_shot(load_manifest(root), shot_id)) is not None
@@ -225,7 +232,8 @@ def _record(
     else:
         update_shot_state(root, shot_id, video_status=f"take_{result['verdict'].lower()}")
     return {"take_id": take_id, "take": rel, "verdict": result["verdict"], "gates": result["gates"],
-            "evidence_grid": result["evidence_grid"], "chosen": chosen}
+            "evidence_grid": result["evidence_grid"], "evidence_strip": result.get("evidence_strip"),
+            "speech_detected": take["speech_detected"], "speech": speech, "chosen": chosen}
 
 
 def _seam_source(root: Path, shot: dict[str, Any]) -> Path | None:

@@ -377,8 +377,11 @@ def write_starter_project(
     if not validation["ok"]:
         return {"ok": False, "error": "Starter manifest failed validation", "issues": validation["issues"]}
     write_json_atomic(manifest_path, manifest)
+    from antigravity_studio.project_guide import write_guide
+
     return {
         "ok": True,
+        "agent_guide": write_guide(project_dir),
         "project_dir": str(project_dir.resolve()),
         "manifest_path": str(manifest_path.resolve()),
         "execution_mode": execution_mode,

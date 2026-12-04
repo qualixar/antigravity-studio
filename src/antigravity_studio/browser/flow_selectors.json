@@ -1,9 +1,9 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "captured_on": "2026-12-03",
   "flow_ui_version": "flow.google.com, Dec 2026 (one prompt bar, settings popover, Omni 1.2 Flash default)",
   "flow_url": "https://flow.google.com/",
-  "note": "Captured read-only from the live Flow page by the lead in the account owner's own browser (3 Dec 2026), then used for one real 15 s Omni 1.2 Flash clip. A locator is {\"by\": \"role\"|\"text\"|\"label\", \"value\": \"<role or text>\", \"name\": \"<accessible name or null>\"}; {value} is filled in per call. Accessible names include icon-font words (for example 'videocam Video'), so a name matches exactly or, failing that, when exactly one element contains it.",
+  "note": "Captured read-only from the live Flow page by the lead in the account owner's own browser (3 Dec 2026), then used for one real 15 s Omni 1.2 Flash clip. 0.3.2 added frame_start_slot / frame_end_slot (the live labels \"Start\" and \"End\" in Frames mode), retry_button (a failed clip's card) and result_viewport (the virtual list); these were written from the live labels and are proven by the first Frames run, not yet by a captured clip. 0.3.2b added edit_download_button (the top-bar Download on a clip's /edit/<uuid> page) and download_quality_option (the options in its quality menu, read by role and chosen by label; 4K and Upscaled are never pressed), written from a live description of newer Flow builds and not yet proven by a captured edit-page download. A locator is {\"by\": \"role\"|\"text\"|\"label\", \"value\": \"<role or text>\", \"name\": \"<accessible name or null>\"}; {value} is filled in per call. Accessible names include icon-font words (for example 'videocam Video'), so a name matches exactly or, failing that, when exactly one element contains it.",
   "selectors": {
     "new_project": {
       "by": "role",
@@ -105,15 +105,45 @@
       "value": "button",
       "name": "Upload media"
     },
+    "frame_start_slot": {
+      "by": "role",
+      "value": "button",
+      "name": "Start"
+    },
+    "frame_end_slot": {
+      "by": "role",
+      "value": "button",
+      "name": "End"
+    },
     "result_card": {
       "by": "role",
       "value": "button",
       "name": "Reuse prompt"
     },
+    "result_viewport": {
+      "by": "css",
+      "value": "cdk-virtual-scroll-viewport",
+      "name": null
+    },
+    "retry_button": {
+      "by": "role",
+      "value": "button",
+      "name": "Retry"
+    },
     "download_button": {
       "by": "role",
       "value": "button",
       "name": "Download"
+    },
+    "edit_download_button": {
+      "by": "role",
+      "value": "button",
+      "name": "Download"
+    },
+    "download_quality_option": {
+      "by": "role",
+      "value": "menuitem",
+      "name": "{value}"
     },
     "download_720p": null,
     "download_360p": null,

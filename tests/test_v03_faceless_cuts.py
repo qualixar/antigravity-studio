@@ -288,7 +288,8 @@ def test_router_invalid_and_faceless_paths(tmp_path: Path) -> None:
     assert ok["ok"] and "next_step" in ok  # faceless beats are stills with motion: no cast drift gate
     assert summarize_status(project)["kind"] == "faceless"
     gates = run_all_gates(project)
-    assert [g["passed"] for g in gates["gates"]] == [True, True, True, False] and not gates["overall_pass"]
+    # schema, clips, copyright, score provenance (0.3.2; "score: none" passes), then the missing final cut
+    assert [g["passed"] for g in gates["gates"]] == [True, True, True, True, False] and not gates["overall_pass"]
     assert cuts.make_final(project)["ok"]
     assert run_all_gates(project)["overall_pass"]
     (project / "faceless.manifest.json").write_text("{broken")
@@ -344,7 +345,7 @@ def test_stage_graph_states_staleness_and_modes(tmp_path: Path) -> None:
     project = tmp_path / "p"
     first = stage_graph.next_actions(project)
     assert first["mode"] == "director" and first["next"].startswith("Do: Write the story")
-    for node in ("story", "beat_sheet", "cast", "bible", "keyframes"):
+    for node in ("story", "beat_sheet", "cast", "bible", "scene_breakdown", "keyframes"):
         stage_graph.set_state(project, node, "approved")
     stage_graph.set_state(project, "animation", "running")
     stage_graph.set_state(project, "cast", "needs_approval")  # re-opening an approved node
@@ -371,7 +372,7 @@ def test_stage_graph_states_staleness_and_modes(tmp_path: Path) -> None:
 
 def test_stage_modes_decide_approvals(tmp_path: Path) -> None:
     assert [n for n in stage_graph.NODES if stage_graph.requires_approval("producer", n)] == [
-        "cast", "storyboard_approval", "final_cut"]
+        "cast", "scene_breakdown", "storyboard_approval", "final_cut"]
     assert not any(stage_graph.requires_approval("auto", n) for n in stage_graph.NODES)
     assert all(stage_graph.requires_approval("director", n) for n in stage_graph.NODES)
     project = tmp_path / "p"

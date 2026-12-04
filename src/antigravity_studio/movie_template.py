@@ -128,7 +128,7 @@ def _shots() -> list[dict[str, Any]]:
                 "A flooded night street: families holding steel pots queue in knee-deep water beside a blue water "
                 f"tanker that syndicate guards are padlocking. {SAHUKAR_LOOK}.",
                 "0-3 s: wide shot of the queue in the rain; 3-6 s: slow push-in as he snaps the padlock shut; "
-                "6-8 s: medium shot, he looks at the crowd and speaks in calm Indian English: "
+                "6-8 s: medium shot, he looks along the queue and speaks in calm Indian English: "
                 "\"Rain is free. Clean water is not.\"",
                 "Audio: heavy rain, distant thunder, murmuring crowd, metal padlock click. Music: none.",
             ),

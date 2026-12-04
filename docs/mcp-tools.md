@@ -1,6 +1,6 @@
 # MCP tools and CLI reference
 
-The server exposes 81 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 58 production tools added in 0.3 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
+The server exposes 90 tools over stdio (`agstudio mcp`): the 23 core tools in the first table, and the 67 production tools added in 0.3 and 0.3.2 in the tables grouped by area after it. Every tool returns a JSON object; failures carry
 `ok: false` (or `passed: false` for gates) and a human-readable `error` or `issues` list. Parameters below are
 generated from the server's own schemas. `project_dir` accepts `~`.
 
@@ -105,6 +105,16 @@ These tools run the Cast Lock pipeline, access lanes, Faceless mode and the cut 
 |---|---|---|
 | `studio_flow_generate` | `agstudio flow generate` | Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate. |
 | `studio_flow_download` | `agstudio flow download` | Download the finished Flow clip (720p original, or 360p draft; never the 4K upscale) and verify it into the project. |
+| `studio_flow_wave` | `agstudio flow wave` | Make many shots in Flow, a few at a time: submit a wave of shots spaced apart, wait once, download each clip. |
+
+### Conversation (0.3.2)
+
+| Tool | CLI | What it does |
+|---|---|---|
+| `studio_present` | `agstudio present` | Show an artifact or change to the person: returns chat_markdown to paste and logs it in the project. |
+| `studio_reply` | `agstudio reply` | Record the person's answer (their words, plus approve, change or reject) in the project conversation. |
+| `studio_conversation` | `agstudio conversation` | Read back the project conversation: what was shown, what the person decided, and any open question. |
+| `studio_agent_guide` | `agstudio guide write` | Write AGENTS.md, CLAUDE.md, GEMINI.md and an Antigravity rule into a project so any agent runs it in conversation mode. |
 
 ### Stages and automation
 
@@ -113,6 +123,7 @@ These tools run the Cast Lock pipeline, access lanes, Faceless mode and the cut 
 | `studio_stage_next` | `agstudio stage next` | Say, in plain language, what the agent should do next and which stages wait for a human. |
 | `studio_stage_approve` | `agstudio stage approve` | A human approves one stage (for example cast, storyboard_approval or final_cut). |
 | `studio_stage_mode` | `agstudio stage mode` | Choose how much the human approves: director (everything), producer (cast, storyboard, final) or auto. |
+| `studio_scene_breakdown` | `agstudio scene breakdown` | Check each scene's action and camera coverage before keyframes; write a starting template. |
 | `studio_continue` | `agstudio continue` | Run the next paid Lane K steps that need no person (keyframes, then shots), one at a time, then stop cleanly. |
 | `studio_progress` | `agstudio progress` | Say what is running right now, how far along it is and when it last reported (no more 'is it stuck?'). |
 
@@ -122,6 +133,9 @@ These tools run the Cast Lock pipeline, access lanes, Faceless mode and the cut 
 |---|---|---|
 | `studio_cut_rough` | `agstudio cut rough` | Assemble every verified clip in story order into the next rough cut (cuts/rough_vN.mp4). |
 | `studio_cut_director` | `agstudio cut director` | Make the director cut: choose clip order, trims (JSON {id: {in, out}}) and takes (JSON {id: take_id}). |
+| `studio_music_generate` | `agstudio music generate` | Make a song or score with Gemini's Create Music (Lyria) in the studio Chrome; the person presses Create unless auto-submit is on. |
+| `studio_music_download` | `agstudio music download` | Download the finished Gemini track and register it as the film's score (source gemini_lyria, licence note, SHA-256). |
+| `studio_score_register` | `agstudio score register` | Record a music file with its source, licence and SHA-256; the final cut refuses a score without them. |
 | `studio_cut_final` | `agstudio cut final` | Run the gates, then mix and write the final cut. Opt-in: luma_match (picture) and jl_cuts (J/L audio overlaps). |
 | `studio_review_page` | `agstudio review-page` | Write review/index.html: storyboard, takes, gate scores, cost and copy-paste approve/reshoot commands. |
 | `studio_package_youtube` | `agstudio package youtube` | Build package/thumbnail.jpg (1280x720) and package/youtube.json (title, chapters, tags, placeholders). |

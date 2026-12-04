@@ -79,6 +79,9 @@ def init_faceless(project_dir: Path, title: str, raw_beats: list[dict[str, Any]]
     manifest = vault.update_manifest(project_dir, build, create=True)
     for sub in SCAFFOLD_DIRS:
         (project_dir / sub).mkdir(parents=True, exist_ok=True)
+    from antigravity_studio.project_guide import write_guide
+
+    write_guide(project_dir)
     return manifest
 
 

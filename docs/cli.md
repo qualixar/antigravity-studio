@@ -67,7 +67,8 @@ agstudio movie init <project_dir> [--template] [--project-id] [--format] [--forc
 agstudio movie validate <project_dir>
 agstudio movie status <project_dir>
 agstudio movie cast-check <project_dir>
-agstudio movie mix <project_dir> [--format] [--output]
+agstudio movie mix <project_dir> [--format] [--output] [--duck-impacts/--no-duck-impacts]
+agstudio guide write --project-dir [--force/--no-force]
 agstudio asset approve --project-dir --kind [--ident]
 agstudio bible create --project-dir --text [--palette] [--lens] [--lighting] [--plates]
 agstudio browser selftest
@@ -79,6 +80,7 @@ agstudio cast create --project-dir --cid --name --identity-block [--negative-pro
 agstudio keyframes --project-dir [--shot-ids]
 agstudio connect google [--key] [--key-stdin/--no-key-stdin] [--remove/--no-remove]
 agstudio continue --project-dir [--max-steps] [--dry-run/--no-dry-run]
+agstudio conversation --project-dir [--last]
 agstudio cut director --project-dir [--order] [--trims-json] [--takes-json]
 agstudio cut final --project-dir [--luma-match/--no-luma-match] [--jl-cuts/--no-jl-cuts]
 agstudio cut rough --project-dir
@@ -87,7 +89,8 @@ agstudio export preset --project-dir --input --preset [--out] [--blur-pad/--no-b
 agstudio bridge --project-dir --shot-id
 agstudio faceless init --project-dir --title [--beats-json] [--n-beats] [--hero-i2v-budget]
 agstudio flow download --project-dir --shot-id [--quality]
-agstudio flow generate --project-dir --shot-id [--auto-submit/--no-auto-submit] [--flow-assets] [--model] [--duration-sec] [--aspect]
+agstudio flow generate --project-dir --shot-id [--auto-submit/--no-auto-submit] [--flow-assets] [--model] [--duration-sec] [--aspect] [--reference-mode] [--background/--no-background]
+agstudio flow wave --project-dir [--shot-ids] [--wave-size] [--spacing-sec] [--model] [--duration-sec] [--aspect] [--reference-mode] [--quality] [--flow-assets]
 agstudio identity calibrate --project-dir --positives-dir --negatives-dir
 agstudio identity check --project-dir --path --expected
 agstudio keyframe register --project-dir --shot-id --path
@@ -99,13 +102,19 @@ agstudio library use --project-dir --cid
 agstudio lint --project-dir
 agstudio location create --project-dir --lid --name --description [--landmarks] [--plates]
 agstudio models list [--refresh/--no-refresh] [--family]
+agstudio music download --project-dir [--score-id] [--gain-db] [--wait-sec]
+agstudio music generate --project-dir --prompt [--instrumental/--no-instrumental] [--length-sec] [--auto-submit/--no-auto-submit] [--background/--no-background]
 agstudio package youtube --project-dir --title [--description-lang]
+agstudio present --project-dir --stage --text [--files] [--question]
 agstudio product create --project-dir --pid --name [--logo-text-exact] [--brand-colors-hex] [--geometry-invariants] [--material-invariants] [--watch-box] [--turnaround-sheet] [--front] [--three-quarter] [--back] [--detail-macro] [--in-hand]
 agstudio progress --project-dir [--stage]
 agstudio ken-burns --project-dir [--beat-id] [--fps]
+agstudio reply --project-dir --stage --text [--decision]
 agstudio review-page --project-dir
 agstudio runtimes install --names
 agstudio runtimes status
+agstudio scene breakdown --project-dir [--write-template/--no-write-template]
+agstudio score register --project-dir --path --source --license [--score-id] [--gain-db]
 agstudio script import --project-dir --path
 agstudio setup [--yes/--no-yes] [--lanes] [--hosts] [--with-identity/--no-with-identity] [--with-browser/--no-with-browser] [--with-node/--no-with-node] [--skip-hosts/--no-skip-hosts] [--dry-run/--no-dry-run]
 agstudio shot generate --project-dir --shot-id [--lane] [--draft/--no-draft] [--confirmed-paid/--no-confirmed-paid]
@@ -158,6 +167,7 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio movie status` | `studio_movie_status` | Show verified shots, missing refs and the next action. |
 | `agstudio movie cast-check` | `studio_movie_cast_check` | Gate 2: per-character drift strips across all shots. |
 | `agstudio movie mix` | `studio_movie_mix` | Stitch shots + dialogue + SFX + ducked music + visual tail, master loudness. |
+| `agstudio guide write` | `studio_agent_guide` | Write AGENTS.md, CLAUDE.md, GEMINI.md and an Antigravity rule into a project so any agent runs it in conversation mode. |
 | `agstudio asset approve` | `studio_asset_approve` | Approve a product, location or the style bible (kind: product \| location \| bible) after its images verify. |
 | `agstudio bible create` | `studio_bible_create` | Write the style bible: look text, hex palette, lens, lighting and reference plates. |
 | `agstudio browser selftest` | `studio_browser_selftest` | Check that every Flow control the studio relies on still exists on the live page; says so plainly if not captured yet. |
@@ -169,6 +179,7 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio keyframes` | `studio_check_keyframes` | Gate 2A: judge face, wardrobe, product, location and style on each shot's start keyframe. |
 | `agstudio connect google` | `studio_connect_google` | Connect a Google AI Studio API key (checked with one model-list call before it is stored). |
 | `agstudio continue` | `studio_continue` | Run the next paid Lane K steps that need no person (keyframes, then shots), one at a time, then stop cleanly. |
+| `agstudio conversation` | `studio_conversation` | Read back the project conversation: what was shown, what the person decided, and any open question. |
 | `agstudio cut director` | `studio_cut_director` | Make the director cut: choose clip order, trims (JSON {id: {in, out}}) and takes (JSON {id: take_id}). |
 | `agstudio cut final` | `studio_cut_final` | Run the gates, then mix and write the final cut. Opt-in: luma_match (picture) and jl_cuts (J/L audio overlaps). |
 | `agstudio cut rough` | `studio_cut_rough` | Assemble every verified clip in story order into the next rough cut (cuts/rough_vN.mp4). |
@@ -178,6 +189,7 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio faceless init` | `studio_faceless_init` | Start a faceless video: write faceless.manifest.json with narrated beats, motion presets and hero flags. |
 | `agstudio flow download` | `studio_flow_download` | Download the finished Flow clip (720p original, or 360p draft; never the 4K upscale) and verify it into the project. |
 | `agstudio flow generate` | `studio_flow_generate` | Fill Flow for one shot: settings, saved Flow assets (e.g. your avatar), prompt. Assisted by default: you press Generate. |
+| `agstudio flow wave` | `studio_flow_wave` | Make many shots in Flow, a few at a time: submit a wave of shots spaced apart, wait once, download each clip. |
 | `agstudio identity calibrate` | `studio_identity_calibrate` | Calibrate the face threshold from photos: positives/<character>/*.png, negatives/<claimed>/*.png. |
 | `agstudio identity check` | `studio_identity_check` | Check that an image or video shows the expected characters (face match against their anchors). |
 | `agstudio keyframe register` | `studio_keyframe_register` | Record a keyframe image that came back from Flow or intake as this shot's candidate. |
@@ -189,13 +201,19 @@ agstudio voice map --project-dir --character --voice-name
 | `agstudio lint` | `studio_lint_prompts` | Lint every shot's keyframe and video prompt exactly as it would be sent (no cost). |
 | `agstudio location create` | `studio_location_create` | Create or update a location with its description, landmarks and plate images. |
 | `agstudio models list` | `studio_models_list` | List the Gemini models your key can use (cached for a day; --refresh fetches again). |
+| `agstudio music download` | `studio_music_download` | Wait for the Gemini track, download it into audio/music/ and register it (source gemini_lyria, licence text, SHA-256). |
+| `agstudio music generate` | `studio_music_generate` | Fill Gemini's Create Music prompt (Lyria 3 Pro) in the studio Chrome. Assisted by default: you press Create. |
 | `agstudio package youtube` | `studio_package_youtube` | Build package/thumbnail.jpg (1280x720) and package/youtube.json (title, chapters, tags, placeholders). |
+| `agstudio present` | `studio_present` | Show an artifact or change to the person: returns chat_markdown to paste and logs it in the project. |
 | `agstudio product create` | `studio_product_create` | Create or update a product: exact logo text, colours, invariants, watch box and its reference views. |
 | `agstudio progress` | `studio_progress` | Say what is running right now, how far along it is and when it last reported (no more 'is it stuck?'). |
 | `agstudio ken-burns` | `studio_render_ken_burns` | Render Ken Burns motion (slow push or pull, pan, drift) for approved keyframes at 24, 30 or 60 fps. |
+| `agstudio reply` | `studio_reply` | Record the person's answer (their words, plus approve, change or reject) in the project conversation. |
 | `agstudio review-page` | `studio_review_page` | Write review/index.html: storyboard, takes, gate scores, cost and copy-paste approve/reshoot commands. |
 | `agstudio runtimes install` | `studio_runtimes_install` | Download and verify managed runtimes from the approved list: node, agent-browser, sface, yunet. |
 | `agstudio runtimes status` | `studio_runtimes_status` | Show which managed runtimes (Node, browser helper, face models) are installed. Never downloads. |
+| `agstudio scene breakdown` | `studio_scene_breakdown` | Report each scene's camera coverage and what is missing; with write_template, write a skeleton first. |
+| `agstudio score register` | `studio_score_register` | Record a music file with its source (youtube_audio_library, flow_music, licensed_stems, original), licence and SHA-256. |
 | `agstudio script import` | `studio_script_import` | Import a .txt, .md, .fdx or .docx script into beats.json and list the character names found. |
 | `agstudio setup` | `studio_setup` | First-run setup: install the plugin for your hosts, fetch the small helpers, save lane order, run the doctor. |
 | `agstudio shot generate` | `studio_shot_generate` | Animate one shot from its approved keyframe (draft 360p by default; --no-draft for 720p). |

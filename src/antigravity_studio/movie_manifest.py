@@ -191,6 +191,10 @@ def validate_movie_manifest(manifest: Any) -> dict[str, Any]:
         if with_tail > SHORTS_MAX_SEC:
             issues.append(f"Short runs {with_tail:.1f}s including tail; Shorts must be <= {SHORTS_MAX_SEC:.0f}s")
 
+    for n, impact in enumerate(manifest["audio"].get("impacts", [])):
+        if float(impact["t"]) >= with_tail:
+            issues.append(f"audio.impacts[{n}]: t {impact['t']} is beyond the {with_tail:.1f}s film")
+
     return {
         "ok": not issues,
         "issues": issues,

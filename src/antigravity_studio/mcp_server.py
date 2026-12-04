@@ -11,6 +11,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from antigravity_studio.conversation import CONVERSATION_RULE
 from antigravity_studio.doctor import run_doctor
 from antigravity_studio.downloads import watch_downloads
 from antigravity_studio.export import export_desktop
@@ -43,7 +44,8 @@ mcp = MCPServer(
         "Brand films: studio_init then loop studio_next_step (Director Mode pauses for approval). "
         "Movies: studio_movie_init, studio_movie_status, studio_movie_cast_check, studio_movie_mix. "
         "Shorts: studio_render_short_reel. Intake: studio_watch_downloads. Always run "
-        "studio_verify_copyright before studio_export_desktop. Never report success on a failed gate."
+        "studio_verify_copyright before studio_export_desktop. Never report success on a failed gate. "
+        + CONVERSATION_RULE
     ),
 )
 
@@ -323,10 +325,12 @@ def studio_movie_mix(
     project_dir: str,
     format: str | None = None,
     output_rel: str = "exports/movie_master.mp4",
+    duck_impacts: bool = True,
 ) -> dict[str, Any]:
     """Stitch verified shots + character dialogue + SFX + sidechain-ducked Flow Music stems + visual tail;
-    master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions."""
-    return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel)
+    master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions. duck_impacts also ducks
+    and high-passes the music under impacts (manifest audio.impacts and detected transients)."""
+    return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel, duck_impacts=duck_impacts)
 
 
 register_mcp(mcp)  # v0.3+ registry tools: identical to their `agstudio ... --json` CLI commands

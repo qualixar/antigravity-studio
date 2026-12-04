@@ -10,9 +10,11 @@ import urllib.error
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 _DETAIL_LIMIT = 500
+_PAYLOAD_DETAIL_LIMIT = 300
 _DEFAULT_RETRY_429_SEC = 30.0
 _DEFAULT_RETRY_5XX_SEC = 10.0
 
@@ -47,6 +49,35 @@ def redact(text: str) -> str:
     return masked
 
 
+_HOME_PATTERNS = (
+    re.compile(r"[A-Za-z]:\\Users\\[^\\/\s]+"),
+    re.compile(r"/(?:Users|home)/[^/\s]+"),
+)
+_CREDENTIAL = re.compile(
+    r"(?i)\b(?:set-cookie|cookie|authorization|auth|bearer|token|secret|password|passwd|api[_-]?key|sid|session(?:id)?)"
+    r"\b\s*[=:]\s*(?:bearer\s+)?[^\s;,]+(?:\s*;\s*[A-Za-z_]+=[^\s;,]+)*")
+_BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")
+_PUBLIC_DETAIL_PREFIX = "browser_"
+# Codes whose generic message says nothing on its own: the (sanitized) detail is what lets an agent act. Antigravity's
+# 0.3.2 test (4 Dec 2026) got a bare "An input value was not valid." and a ui_changed with no detail.
+_PUBLIC_DETAIL_CODES = frozenset({"ui_changed", "invalid_value", "internal_error", "file_not_found"})
+
+
+def sanitize_detail(text: str, *, limit: int = _PAYLOAD_DETAIL_LIMIT) -> str:
+    """Log detail made safe to show an agent: home paths become ``~``, tokens and cookies are removed, then cut."""
+    if not text:
+        return ""
+    out = text
+    home = str(Path.home())
+    if len(home) > 1:
+        out = out.replace(home, "~")
+    for pattern in _HOME_PATTERNS:
+        out = pattern.sub("~", out)
+    for pattern in (_CREDENTIAL, _BEARER, *_SECRET_PATTERNS):
+        out = pattern.sub("[removed]", out)
+    return out.strip()[:limit]
+
+
 # --------------------------------------------------------------------------- failure type
 
 
@@ -76,8 +107,13 @@ class StudioError(Exception):
 
 
 def failure_payload(failure: StudioFailure) -> dict[str, Any]:
-    """Public JSON shape for CLI and MCP output. Never includes ``detail``."""
-    return {
+    """Public JSON shape for CLI and MCP output.
+
+    ``detail`` is left out, except for browser errors (code ``browser_*``) and the generic codes in
+    ``_PUBLIC_DETAIL_CODES``: their detail is the only thing that says what went wrong, so an agent can diagnose a
+    failure it cannot reproduce. It is sanitized first (home paths, tokens and cookies removed, length cut).
+    """
+    payload: dict[str, Any] = {
         "ok": False,
         "error_class": failure.error_class.value,
         "code": failure.code,
@@ -86,6 +122,10 @@ def failure_payload(failure: StudioFailure) -> dict[str, Any]:
         "fix": dict(failure.fix),
         "retry_after_sec": failure.retry_after_sec,
     }
+    public = failure.code.startswith(_PUBLIC_DETAIL_PREFIX) or failure.code in _PUBLIC_DETAIL_CODES
+    if public and failure.detail:
+        payload["detail"] = sanitize_detail(failure.detail)
+    return payload
 
 
 def with_detail(failure: StudioFailure, extra: str) -> StudioFailure:
