@@ -325,10 +325,12 @@ def studio_movie_mix(
     project_dir: str,
     format: str | None = None,
     output_rel: str = "exports/movie_master.mp4",
+    duck_impacts: bool = True,
 ) -> dict[str, Any]:
     """Stitch verified shots + character dialogue + SFX + sidechain-ducked Flow Music stems + visual tail;
-    master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions."""
-    return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel)
+    master to -14 LUFS (long) / -13 LUFS (short); writes per-language .srt captions. duck_impacts also ducks
+    and high-passes the music under impacts (manifest audio.impacts and detected transients)."""
+    return movie_mix(Path(project_dir).expanduser(), fmt=format, output_rel=output_rel, duck_impacts=duck_impacts)
 
 
 register_mcp(mcp)  # v0.3+ registry tools: identical to their `agstudio ... --json` CLI commands

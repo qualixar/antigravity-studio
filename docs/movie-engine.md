@@ -45,7 +45,7 @@ Top level (all required unless marked optional):
 | `aspect_ratio`, `resolution`, `fps` | `16:9`\|`9:16`, `WxH`, 24/25/30/60 | resolution orientation must match the aspect ratio |
 | `visual_tail_sec` | 2 to 10 | the last frame holds while the music resolves |
 | `languages` | list | `en-IN`, `hi`, `en`, `ta`, `te`, `bn`, `mr` |
-| `audio` | object | `target_lufs_long`, `target_lufs_short`, `max_true_peak_dbtp`, `native_audio_gain_db` (optional), `music_stems[]` |
+| `audio` | object | `target_lufs_long`, `target_lufs_short`, `max_true_peak_dbtp`, `native_audio_gain_db` (optional), `impacts[]` (optional), `music_stems[]` |
 | `cast_vault` | 2 to 6 characters | `id`, `name`, `role`, `description`, `reference_images[]` (1 to 4), `wardrobe_invariants[]`, `voice_profiles{lang: {voice, style}}`, `poster_prompt` (optional) |
 | `scenes` | 1 to 12 | `id`, `order`, `title`, optional `location`, `mood`, `summary` |
 | `shots` | 1 to 30 | see below |
@@ -75,3 +75,30 @@ lines and cues fall inside their shot, and no two files share a path.
 4. The premix stays 32-bit float, then a two-pass EBU R128 normalisation brings it to -14 LUFS (long) or -13 LUFS
    (short) with a -1 dBTP ceiling.
 5. The result is verified (duration, resolution, loudness, audible dialogue) before a derived receipt is written.
+
+## Music from Gemini, and music that gets out of the way of impacts
+
+**Create Music in the studio Chrome.** `agstudio music generate --project-dir <dir> --prompt "<genre, mood, tempo, language, lyrics>"`
+opens gemini.google.com in the studio Chrome, starts Create Music (Lyria 3 Pro), and fills the prompt; `--instrumental`
+(the default) adds a no-vocals line and `--length-sec` asks for a length. It leaves Create for you to press. With
+`--auto-submit` (only when Lane F is in `auto_submit` mode) it presses Create once. `agstudio music download`
+waits for the new track, takes the file Chrome saves into `audio/music/<score-id>`, and registers it through
+`score register` as source `gemini_lyria` with the licence text "Generated with Google Gemini (Lyria) on the
+person's account; check Google's terms for your use", plus its SHA-256. Gate 7 treats `gemini_lyria` as a licensed
+origin. The page controls are in `browser/gemini_music_selectors.json`, which is marked `verified_live: false`
+until someone captures them on the live page: a control the studio cannot find stops the run with `ui_changed`
+before anything is clicked. The studio never signs in, never types a password and never works round a login or captcha.
+
+**Impact-aware ducking.** A full-energy song under fight foley muddies splashes, slams and thunder. The final mix
+now builds impact windows from two sources and ducks the music through them. The optional manifest list
+`audio.impacts` is `[{"t": seconds, "strength": "hit" | "boom"}]` in film time (`strength` defaults to `hit`).
+The mix also detects transients on the foley bed (the shots' native audio plus placed SFX cues): a 50 ms RMS
+envelope, and an onset wherever the level rises by 9 dB or more over the previous 200 ms and is above -38 dB.
+Onsets inside a spoken line are not impacts and are skipped. In each window the music drops 5.5 dB (`hit`, held
+0.30 s) or 7.5 dB (`boom`, held 0.80 s) with a 25 ms attack and a 180 ms release, and is high-passed at 95 Hz
+while the window is open so 30 to 90 Hz sub-booms cut through. It is one `volume` expression on the music bus, a
+fixed function of the windows, so the same windows always give the same result. Dialogue and native voice are
+never ducked or time-stretched, and the loudness target and true-peak ceiling are unchanged. The mix result lists
+the windows in `metrics.impact_windows` (start, end, strength, depth and whether each came from the manifest or
+from detection). `agstudio movie mix --no-duck-impacts` (MCP `duck_impacts: false`) leaves the music bus exactly
+as it was before this feature.

@@ -296,6 +296,8 @@ def build_parser() -> argparse.ArgumentParser:
     m_mix.add_argument("project_dir", type=str)
     m_mix.add_argument("--format", choices=["long", "short"], default=None, dest="fmt")
     m_mix.add_argument("--output", default="exports/movie_master.mp4")
+    m_mix.add_argument("--duck-impacts", action=argparse.BooleanOptionalAction, default=True, dest="duck_impacts",
+                       help="Duck and high-pass the music for impacts (manifest audio.impacts and detected transients).")
     m_mix.add_argument("--json", action="store_true", dest="as_json")
 
     add_cli_commands(sub, set(sub.choices))  # v0.3+ registry tools (same functions as MCP)
@@ -316,7 +318,7 @@ def _run_movie(args: argparse.Namespace) -> dict:
         return movie_status(pdir)
     if args.movie_command == "cast-check":
         return run_movie_cast_check(pdir)
-    return movie_mix(pdir, fmt=args.fmt, output_rel=args.output)
+    return movie_mix(pdir, fmt=args.fmt, output_rel=args.output, duck_impacts=args.duck_impacts)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -114,8 +114,10 @@ class AgentBrowser:
         self, binary: Path | str, port: int, *, timeout: float = DEFAULT_TIMEOUT_SEC,
         download_path: Path | str | None = None, input_mode: str | None = None, runner: Runner = subprocess.run,
         evidence_dir: Path | None = None, raise_window: Callable[[], Any] | None = None,
+        prefer_host: str = FLOW_HOST,
     ) -> None:
         self.binary, self.port, self.timeout = str(binary), int(port), float(timeout)
+        self.prefer_host = prefer_host  # the tab to bind again to when the pinned one is closed
         self.download_path = str(download_path) if download_path else None
         self.input_mode = input_mode
         self._runner = runner
@@ -126,7 +128,7 @@ class AgentBrowser:
         """A copy of this session that sends input the way a person does (``instant`` | ``smooth`` | ``human``)."""
         return AgentBrowser(self.binary, self.port, timeout=self.timeout, download_path=self.download_path,
                             input_mode=mode, runner=self._runner, evidence_dir=self.evidence_dir,
-                            raise_window=self._raise_window)
+                            raise_window=self._raise_window, prefer_host=self.prefer_host)
 
     def raise_window(self) -> None:
         """Bring the Chrome window forward when a human is needed (no-op without a raiser)."""
@@ -154,7 +156,7 @@ class AgentBrowser:
         except StudioError as exc:
             if exc.failure.code != "browser_tab_gone" or args[:1] == ["tab"]:
                 raise
-        self.rebind()
+        self.rebind(self.prefer_host)
         return self._run_once(args, timeout)
 
     def rebind(self, prefer: str = FLOW_HOST) -> str:

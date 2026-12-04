@@ -13,7 +13,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from antigravity_studio import score
+from antigravity_studio import mix_impacts, score
 from antigravity_studio.audio_mix import (
     encode_timeout,
     loudnorm_two_pass,
@@ -162,10 +162,13 @@ def movie_mix(
     luma_match: bool = False,
     jl_cuts: bool = False,
     jl_overlap_sec: float = DEFAULT_OVERLAP_SEC,
+    duck_impacts: bool = True,
 ) -> dict[str, Any]:
     """Mix the movie to a verified master with dialogue, SFX, ducked music, and visual tail.
 
     ``edl`` applies a director's order and trims; ``luma_match`` and ``jl_cuts`` are opt-in polish (default off).
+    ``duck_impacts`` (default on) also ducks and high-passes the music for impacts (see ``mix_impacts``); False
+    leaves the music bus exactly as before.
     """
     project_dir = Path(project_dir).expanduser()
     manifest, check = _load_valid(project_dir)
@@ -267,6 +270,12 @@ def movie_mix(
                     return {"ok": False, "error": f"J/L audio swap failed: {err_jl}"}
                 stitched = swapped
 
+        impacts = {"windows": [], "warnings": []}
+        if duck_impacts and any(kind == "mus" for kind, *_ in extra_inputs):
+            sfx_bed = [(p, g, d or 0) for kind, p, g, d, _loop in extra_inputs if kind == "sfx"]
+            impacts = mix_impacts.plan_impacts(ffmpeg, stitched, manifest, timeline, sfx_bed, total)
+        duck_chain = mix_impacts.duck_filter(impacts["windows"])
+
         inputs = ["-i", str(stitched)]
         graph = [
             "[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[nat]",
@@ -286,7 +295,11 @@ def movie_mix(
             graph.append(_bus(buses["mus"], "musraw", total))
             graph.append(f"[musraw]afade=t=out:st={fade_start:.3f}:d=3[mus]")
             graph.append("[dlg]asplit=2[dlgo][dlgsc]")
-            graph.append("[mus][dlgsc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450[duck]")
+            keyed = "mus"
+            if duck_chain:  # impacts: duck and high-pass the music bus only; dialogue and native voice are untouched
+                graph.append(f"[mus]{duck_chain}[musd]")
+                keyed = "musd"
+            graph.append(f"[{keyed}][dlgsc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450[duck]")
             final.append("duck")
         else:
             graph.append("[dlg]anull[dlgo]")
@@ -318,7 +331,7 @@ def movie_mix(
             issues.append(f"Master is {probe.get('width')}x{probe.get('height')}, manifest says {manifest['resolution']}.")
         silent = bool(norm.get("silent"))
         lufs_used = float(norm.get("target_lufs_used", lufs))
-        warnings = list(norm.get("warnings", []))
+        warnings = [*norm.get("warnings", []), *impacts["warnings"]]
         if skipped_stems:
             warnings.append(
                 f"Music stem(s) not found, so the cut has no music from them: {', '.join(skipped_stems)}. Generate "
@@ -353,6 +366,8 @@ def movie_mix(
             "sfx_files": len(buses["sfx"]),
             "music_stems": len(buses["mus"]),
             "music_ducked": bool(buses["mus"]),
+            "impacts_ducked": bool(duck_chain),
+            "impact_windows": impacts["windows"],
             "music_stems_skipped": skipped_stems,
             "unassigned_sfx": unassigned_sfx,
             "luma_match": luma_report if luma_match else None,

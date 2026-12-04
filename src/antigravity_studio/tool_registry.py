@@ -49,6 +49,7 @@ TOOL_MODULES: tuple[str, ...] = (
     "antigravity_studio.cuts",
     "antigravity_studio.score",
     "antigravity_studio.browser.tools",
+    "antigravity_studio.browser.music_tools",
     "antigravity_studio.progress",
     "antigravity_studio.nightly",
     "antigravity_studio.demo",
