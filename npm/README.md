@@ -28,18 +28,10 @@
   <a href="#the-7-reliability-gates">7 gates</a> ·
   <a href="#movie-engine-agstudio-movie">Movie engine</a> ·
   <a href="#shorts--reels">Shorts</a> ·
-  <a href="#all-90-mcp-tools">All tools</a> ·
+  <a href="#mcp-tools">All tools</a> ·
   <a href="#see-it-work">Watch</a> ·
   <a href="https://github.com/qualixar/antigravity-studio/tree/main/docs">Docs</a> ·
   <a href="https://qualixar.com/products/antigravity-studio">Product page</a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/qualixar/antigravity-studio"><img alt="Star on GitHub" src="https://img.shields.io/github/stars/qualixar/antigravity-studio?style=for-the-badge&logo=github&label=Star%20Antigravity%20Studio&color=F59E0B"></a>
-</p>
-<p align="center">
-  <b>Free and MIT-licensed. If it saves you a day of editing or a copyright strike, <a href="https://github.com/qualixar/antigravity-studio">give it a star</a>.</b><br>
-  Stars are how other Antigravity and Gemini creators find it, and they decide what gets built next.
 </p>
 
 ---
@@ -54,9 +46,10 @@ the agent never grades its own homework.
 ## Made with Antigravity Studio
 
 These loops come from *Rural Ragnarok*, a 78-second short film made with this studio for
-[Episode 2 on YouTube](https://www.youtube.com/watch?v=FXMymsgAOsU), where the whole film is built shot by shot. The villagers keep their faces and wardrobe
-from the sweet shop to the wrestling pit: when one shot drifted, the cast lock scored the face at 0.29, held the shot
-out of the cut, and passed the reshoot at 0.71.
+[Episode 2 on YouTube](https://www.youtube.com/watch?v=FXMymsgAOsU), where the whole film is built shot by shot. The gates did not wave it through. Across the film's ten keyframe
+reports, the vision rubric failed five on style, location or wardrobe. The face check passed none on its own: this
+cast was never calibrated, so it marked every face `UNSCORABLE` and sent it to a person instead of guessing. When a
+stray Roman gladiator turned up in one clip, it was caught in frame review and the shot was reshot.
 
 <table>
   <tr>
@@ -112,6 +105,22 @@ out of the cut, and passed the reshoot at 0.71.
 </table>
 
 ## Install in one minute
+
+### Try it locally first (no Google account needed)
+
+With only [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
+
+```bash
+uvx --from antigravity-studio agstudio doctor
+uvx --from antigravity-studio agstudio demo --out-dir demo-film
+uvx --from antigravity-studio agstudio movie init my-film && uvx --from antigravity-studio agstudio movie validate my-film
+```
+
+`doctor` checks the runtime, using the FFmpeg bundled with the package. `demo` makes a 20-second film from
+placeholder stills on your computer, at no cost, and writes a SHA-256 receipt for every clip in
+`demo-film/receipts/`. `movie init` scaffolds the sample movie project, and `movie validate` checks its manifest.
+On a Mac with an empty cache, the first command downloaded everything and finished in 13 seconds; the demo took 7.
+Generating real shots is the part that needs Google's tools.
 
 ### For everyone (one line to your AI agent)
 
@@ -333,9 +342,24 @@ Every tool is also an `agstudio` command, and every command takes `--json` for s
 
 It guarantees that every artifact it reports was hashed, every gate result came from a measurement, loudness and
 durations match the manifest, the avatar voice was not altered, and an exported package matches a fresh
-verification. It does **not** recognise faces (Gate 2 measures continuity and palette and gives you strips to
-judge by eye), it does not clear rights (Gate 7 is a pre-flight scan), and it does not generate video itself.
-Generation happens in Google's tools under your own account and plan.
+verification.
+
+Faces are checked in two separate places. **Gate 2** (`drift`, `movie cast-check`) is the continuity gate: it
+checks that references are hashed and not blank, fails a shot whose reference palette coherence is below 0.45, and
+builds per-character contact strips for a person to judge. Gate 2 does not recognise faces. **Cast Lock's face
+judgement** (Gate 2A on keyframes, and on the frames sampled from every take) does. OpenCV YuNet finds the faces
+and SFace compares each one with the character's approved anchor faces by cosine similarity, on your computer. A
+face passes only if its score reaches the threshold tau and, when the cast has more than one character, beats its
+closest rival by the margin delta. Tau never goes below 0.363, OpenCV's published SFace threshold.
+`agstudio identity calibrate` can raise it for your cast from at least 20 same-person and 20 different-person
+samples, and the calibration counts only if it reaches zero false accepts and 95% recall. Until it does, and
+whenever the models are missing, no usable face is found (under 40 px or a weak detection) or a character has no
+anchors, the face result is `UNSCORABLE`: the shot goes to a person with the reason and the frames, and it is never
+passed. Wardrobe, product, location and style are judged separately by a vision model against a written rubric,
+which needs a Google AI Studio key. Details: [docs/cast-lock.md](https://github.com/qualixar/antigravity-studio/blob/main/docs/cast-lock.md).
+
+It does not clear rights (Gate 7 is a pre-flight scan), and it does not generate video itself. Generation happens
+in Google's tools under your own account and plan.
 
 ## Documentation
 
@@ -386,7 +410,7 @@ run `agstudio movie validate`.
 ```bash
 git clone https://github.com/qualixar/antigravity-studio && cd antigravity-studio
 uv sync --extra dev
-uv run pytest            # 87 tests incl. real FFmpeg renders, MCP stdio and the npm launcher
+uv run pytest            # full suite, incl. real FFmpeg renders, MCP stdio and the npm launcher
 uv run ruff check src tests
 node npm/bin/antigravity-studio.js doctor --json
 ```
@@ -394,6 +418,7 @@ node npm/bin/antigravity-studio.js doctor --json
 Contributions are welcome: read [CONTRIBUTING.md](https://github.com/qualixar/antigravity-studio/blob/main/CONTRIBUTING.md) first.
 
 <p align="center">
+  <a href="https://github.com/qualixar/antigravity-studio/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/qualixar/antigravity-studio?style=social"></a><br>
   <b>Found it useful? <a href="https://github.com/qualixar/antigravity-studio">Star qualixar/antigravity-studio</a></b> and subscribe on
   <a href="https://youtube.com/@Qualixar-AI">YouTube (@Qualixar-AI)</a> for the build episodes.
 </p>
