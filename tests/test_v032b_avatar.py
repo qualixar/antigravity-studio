@@ -371,3 +371,15 @@ def test_a_non_avatar_take_has_no_avatar_gate(world, clip, monkeypatch) -> None:
     _ffmpeg("-i", str(clip), "-c", "copy", str(root / "shots/s01_t1.mp4"))
     out = shots.register_take(root, "s01", "shots/s01_t1.mp4", lane="F")
     assert "avatar_speech" not in out["gates"]
+
+
+def test_lane_k_refuses_an_over_budget_avatar_shot_before_spending() -> None:
+    from antigravity_studio import shots
+    from antigravity_studio.errors import StudioError
+
+    words = " ".join(["word"] * 30)
+    shot = {"id": "s1", "speech_mode": "dialogue", "duration_sec": 8}
+    prompt = f'A man at a desk says "{words}" to camera. Avoid: text.'
+    with pytest.raises(StudioError) as err:
+        shots._lint_video({}, shot, prompt, "unknown-model", {})
+    assert "Flow's voice rushes" in str(err.value.failure.detail) or "30 spoken words" in str(err.value.failure.detail)

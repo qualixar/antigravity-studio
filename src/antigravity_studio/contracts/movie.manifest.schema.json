@@ -965,6 +965,10 @@
           },
           "avatar": {
             "type": "boolean"
+          },
+          "flow_assets": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
           }
         }
       }

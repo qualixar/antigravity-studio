@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from antigravity_studio import (
+    prompt_lint_rules,
     frames,
     google_media,
     lanes,
@@ -117,10 +118,14 @@ def _lint_video(manifest: dict[str, Any], shot: dict[str, Any], prompt: str, mod
     result = prompt_lint.lint_prompt(
         prompt, model_id=model if known else None, ref_counts=counts if known else None,
         forbidden_terms=prompt_lint.manifest_forbidden_terms(manifest), shot_kind=prompt_lint.shot_kind_of(shot))
-    if not result.ok:
+    errors = list(result.errors)
+    if prompt_lint_rules.is_avatar_shot(shot):  # a talking clip with too many words stutters: stop before spending
+        errors += prompt_lint_rules.spoken_word_budget(prompt, shot.get("duration_sec"),
+                                                       prompt_lint_rules.explicit_lines(shot))
+    if errors:
         raise fix_input("prompt_lint_failed", f"The video prompt for {shot['id']} failed its checks.",
                         "Fix the prompt in the project file, then run the shot again.",
-                        "; ".join(result.errors))
+                        "; ".join(errors))
 
 
 def _estimate_usd(model: str | None, seconds: int, resolution: str) -> float | None:
